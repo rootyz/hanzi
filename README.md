@@ -1,0 +1,52 @@
+# Hanzi Studio
+
+Eine deutschsprachige, installierbare Lern-App nach der Hanzi Movie Method. Entpacke das ZIP. Öffne zum Ausprobieren die enthaltene **index.html** im Browser. Für Installation, verlässliche Speicherung und Offline-Start verwende die GitHub-Pages-Adresse.
+
+## Auf GitHub Pages veröffentlichen
+
+1. Lege ein GitHub-Repository an oder öffne dein dafür vorgesehenes Repository.
+2. Lade die entpackten Dateien und Unterordner ins Hauptverzeichnis deines Veröffentlichungsbranches. Die Datei index.html muss direkt dort liegen. Für die Web-App sind keine Installation und kein Build nötig.
+3. Öffne **Settings → Pages**. Wähle bei **Source** die Option **Deploy from a branch**, anschließend den Branch (z. B. main) und **/(root)**. Klicke auf **Save**.
+4. Öffne nach dem Deployment die dort angezeigte HTTPS-Adresse. In Chrome oder Edge kannst du die App installieren. Auf dem iPhone in Safari **Teilen → Zum Home-Bildschirm** wählen. Nach dem ersten vollständigen Online-Aufruf ist das Studio inklusive Lexikon offline verfügbar. Unter Einstellungen findest du den Offline-Status.
+
+GitHub-Dokumentation: https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
+
+## Den ersten Film drehen
+
+Gib **日** ein und wähle im ersten Schritt z. B. **口 + 一**, die feinere Zerlegung **冂 + 一 + 一** oder **日** als Ganzes. Unter **Einzelne Komponenten kombinieren** kannst du selbst Teile auswählen und wiederholen. Die Auswahl gilt für Besetzung und Abfrage. Beim nächsten Film mit diesem Zeichen schlägt das Studio deine zuletzt gespeicherte Wahl vor.
+
+Gib anschließend **明** ein. Prüfe **míng** und **hell**. Astra fragt dich nacheinander nach dem Actor für **mi-**, dem Set für **-(e)ng**, deinem Ort für den zweiten Ton sowie den Requisiten für **日** und **月**. Bestätigte Antworten stehen im Fundus. Bei **林** fragt Astra nur nach fehlenden Zuordnungen. Das Requisit für **木** kommt zweimal vor und wird einmal besetzt.
+
+Bei einem Wort wie **学校** werden zwei Szenen vorbereitet und zu einem Drehbuch für das ganze Wort verbunden. Prüfe immer die gewünschte Lesart, etwa háng für 行 in 银行. Die notierten Töne sind Lerntöne in der gewählten Lesart. Bei unbekannten Wörtern kannst du Aussprache, Komponenten und Bedeutungen selbst ergänzen oder über einen verbundenen Astra-Dienst vorschlagen lassen.
+
+Der erste Entwurf entsteht lokal mit Szenenvorlagen. Du kannst ihn direkt umschreiben, mit der kopierbaren Regieanweisung in deinem bestehenden ChatGPT-Chat weiterentwickeln oder den optionalen Live-Dienst verwenden.
+
+Nach dem Speichern öffnet **Jetzt abfragen** die Gedächtnisrunde. Sag die Antwort laut oder tippe sie ein, decke die Lösung auf und bewerte dich selbst. **Noch einmal** legt die Frage ans Ende der Runde.
+
+## Daten und Sicherungen
+
+Das Studio speichert automatisch im aktuellen Browserprofil an der jeweiligen Adresse. **Einstellungen & Sicherung** exportiert Filme, Fundus und den offenen Entwurf als JSON. Den Export auf einem anderen Gerät oder nach dem Wechsel von der lokalen Vorschau auf Pages wieder einlesen. Eine Sicherung ersetzt nach Bestätigung den lokalen Lernstand. Änderungen im Fundus gelten für künftige Filme. Gespeicherte Filme behalten ihre Besetzung.
+
+Öffne unter **Drehbücher** einen Eintrag und wähle **Wort löschen**, um diesen Film samt Abfragestand zu entfernen. Gemeinsam verwendete Zuordnungen bleiben im Fundus. Unter **Einstellungen & Sicherung → Alle Daten löschen** kannst du sämtliche persönlichen Studio-Daten in diesem Browser einschließlich Entwurf und Astra-Verbindungsdaten entfernen. Beide Aktionen fragen vor dem Löschen nach.
+
+## Live-Astra direkt in der App (optional)
+
+Dafür liegt ein kleiner Cloudflare Worker im Ordner **astra-dienst**. Er übermittelt auf deinen Klick die zu analysierenden Schriftzeichen oder die aktuelle Besetzung mit ihren persönlichen Bezeichnungen an die OpenAI API. Dafür brauchst du einen eigenen OpenAI-API-Zugang mit Abrechnung sowie ein Cloudflare-Konto. Der Dienst-Zugangscode ist ein selbst gewähltes langes Geheimnis. Den API-Schlüssel als Worker-Secret hinterlegen.
+
+1. Trage in **astra-dienst/wrangler.jsonc** bei **ALLOWED_ORIGIN** den Ursprung deiner GitHub-Pages-Seite ein, z. B. https://deinname.github.io (ohne Repository-Pfad und ohne abschließenden Schrägstrich). Bei einer eigenen Domain deren Ursprung einsetzen.
+2. Öffne ein Terminal im Ordner **astra-dienst** und führe mit installiertem Node.js die Befehle unten aus. Wrangler führt dich bei Bedarf durch die Anmeldung. Beim ersten Deploy bleibt der Dienst bis zur Einrichtung der Secrets gesperrt.
+3. Öffne die App auf deiner HTTPS-Seite und trage unter **Einstellungen & Sicherung → Live-Astra verbinden** die Worker-URL und deinen Dienst-Zugangscode ein. Der Browser merkt sich die URL und hält den Code für die aktuelle Tabsitzung. Die Sicherungsdatei enthält keine Zugangsdaten.
+4. **Lesart mit Astra prüfen** schlägt eine Analyse zur Übernahme vor. **Mit Astra neu schreiben** verwendet die bestätigte persönliche Besetzung für ein neues Drehbuch.
+
+```sh
+npx wrangler login
+npx wrangler deploy
+npx wrangler secret put OPENAI_API_KEY
+npx wrangler secret put STUDIO_TOKEN
+```
+
+OpenAI-Modell im Worker konfigurierbar. Weitere Infos: https://developers.cloudflare.com/workers/configuration/secrets/ und https://platform.openai.com/docs/api-reference/responses/create
+
+## Projektdateien
+
+Die drei lesbaren JavaScript-Dateien **basis.js**, **film.js** und **app.js** enthalten das deutsche Startlexikon, die Methodenlogik und die Benutzeroberfläche. **data/** enthält die Offline-Lexika und Datenlizenzen. Änderungen an den ausgelieferten Dateien erfordern bei einer Veröffentlichung eine neue Versionsnummer in **sw.js**, damit installierte Apps aktualisiert werden. Alle App-Dateien verwenden relative Pfade für Projektseiten unter /repositoryname/. Quellen und Datenlizenzen stehen in **QUELLEN.txt**.

@@ -1,0 +1,675 @@
+const app = document.getElementById('app'), $ = sel => app.querySelector(sel), all = sel => [...app.querySelectorAll(sel)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const attr = esc, textInput = (label, field, val, more = '') => '<label>' + label + '<input ' + field + ' value="' + attr(val) + '" ' + more + '></label>';
+const errBox = '<p id="error" class="error" role="alert"></p>';
+const storeKey = 'hanzi-studio-v1:' + location.pathname.replace(/[^/]*$/, '');
+const fresh = () => ({ version: 1, maps: {}, films: [], draft: null });
+let db = fresh(), loadIssue = '', quiz = null, filterType = 'actor', timer, connectedURL = '', pass = '', offlineReady = false;
+try {
+    const saved = localStorage.getItem(storeKey);
+    if (saved) {
+        const parsed = JSON.parse(saved);
+        if (!validBackup(parsed))
+            throw Error('Ungültiger Lernstand');
+        db = parsed;
+    }
+    connectedURL = localStorage.getItem(storeKey + ':endpoint') || '';
+    pass = sessionStorage.getItem(storeKey + ':pass') || '';
+}
+catch {
+    loadIssue = 'Der Browser konnte den lokalen Speicher nicht lesen. Sichere deine Arbeit über den Export.';
+}
+function announce(msg) {
+    let n = document.getElementById('notice');
+    n.textContent = msg;
+    clearTimeout(timer);
+    timer = setTimeout(() => n.textContent = '', 3900);
+}
+function save() {
+    try {
+        localStorage.setItem(storeKey, JSON.stringify(db));
+    }
+    catch {
+        announce('Lokales Speichern fehlgeschlagen. Bitte sichere deinen Stand über den Export.');
+        return false;
+    }
+    return true;
+}
+function error(msg) {
+    const e = $('#error');
+    if (e) {
+        e.textContent = msg;
+        e.scrollIntoView?.({ block: 'nearest' });
+    }
+    else
+        announce(msg);
+}
+function go(route) {
+    if (location.hash === '#' + route)
+        render();
+    else
+        location.hash = route;
+}
+function on(id, type, fn) {
+    const e = $(id);
+    if (e)
+        e.addEventListener(type, fn);
+}
+function button(id, label, cls = '') {
+    return '<button type="button" id="' + id + '" class="' + cls + '">' + label + '</button>';
+}
+function write(html) {
+    app.innerHTML = html;
+}
+function title(k, h, p = '') {
+    return '<div class="title"><div class="kicker">' + k + '</div><h1>' + h + '</h1>' + (p ? '<p class="muted">' + p + '</p>' : '') + '</div>';
+}
+function movieCards(films) {
+    return '<div class="cardgrid">' + films.map(f => '<a href="#film/' + encodeURIComponent(f.id) + '" class="filmcard button"><span class="tile" lang="zh">' + esc([...f.term][0]) + '</span><span><b>' + esc(f.term) + ' · ' + esc(f.meaning) + '</b><small>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + '</small></span><span class="arr" aria-hidden="true">↗</span></a>').join('') + '</div>';
+}
+function emptyState(heading, message) {
+    return '<div class="empty"><span class="sym" aria-hidden="true">映</span><div><strong>' + heading + '</strong><p>' + message + '</p></div></div>';
+}
+function studio() {
+    write('<section class="hero"><div><div class="kicker">Mit Astra im Filmstudio</div><h1>Dein nächster<br><em>Hanzi-Film.</em></h1><p class="lead muted">Welches Zeichen oder Wort möchtest du dir merken?</p><form id="start" class="entry"><input id="term" aria-label="Chinesisches Zeichen oder Wort" lang="zh" placeholder="z. B. 学校" required autocomplete="off"><button class="primary">Film starten&nbsp; →</button></form>' + errBox + '<div class="chips"><small>Ausprobieren</small>' + ['日', '明', '林', '好', '学校'].map(c => '<button data-term="' + c + '" class="chip" lang="zh">' + c + '</button>').join('') + '</div>' + (db.draft ? '<a class="button quiet resume" href="#entwurf">Entwurf für ' + esc(db.draft.term) + ' fortsetzen →</a>' : '') + '</div><button class="poster" data-term="明" aria-label="Film für 明, hell, starten"><img src="./poster.jpg" alt=""><span class="frame"></span><span class="tagline">ZEICHEN IM FOKUS</span><span class="corner">日 + 月</span><span class="glyph" lang="zh">明</span><span class="cap"><span><b>míng</b><small>hell · Sonne und Mond</small></span><span class="round">↗</span></span></button></section><section class="shelf"><div class="sectionhead"><h2>Deine Drehbücher</h2><a class="link" href="#archiv">Alle ansehen →</a></div>' + (db.films.length ? movieCards(db.films.slice(0, 3)) : emptyState('Dein erstes Drehbuch beginnt mit einem Zeichen.', 'Hier findest du später deine Filme zum Lesen und Abfragen.')) + '</section>');
+    on('#start', 'submit', e => {
+        e.preventDefault();
+        startTerm($('#term').value);
+    });
+    all('[data-term]').forEach(b => b.onclick = () => startTerm(b.dataset.term));
+}
+function startTerm(raw) {
+    const term = raw.trim().replace(/\s/g, '');
+    if (!/^\p{Script=Han}+$/u.test(term)) {
+        error('Gib ein chinesisches Schriftzeichen oder ein Wort in Hanzi ein.');
+        return;
+    }
+    if (db.draft?.term === term) {
+        go('entwurf');
+        return;
+    }
+    if (db.draft && !confirm('Den offenen Entwurf für ' + db.draft.term + ' durch ' + term + ' ersetzen? Bereits bestätigte Zuordnungen bleiben im Fundus.'))
+        return;
+    db.draft = termDraft(term, lexCharacters, lexWords);
+    for (const scene of db.draft.chars) scene.parts = previousParts(scene.ch) || scene.parts;
+    save();
+    go('entwurf');
+}
+function archive() {
+    write(title('Archiv', 'Deine Drehbücher', db.films.length + ' gespeicherte ' + (db.films.length === 1 ? 'Produktion' : 'Produktionen')) + (db.films.length ? '<input id="search" class="library-controls" aria-label="Drehbücher durchsuchen" placeholder="Zeichen, Pinyin oder Bedeutung suchen"><div id="results"></div>' : emptyState('Dein Archiv ist noch leer.', 'Starte einen Film und speichere dein erstes Drehbuch.') + '<div class="actions"><a href="#studio" class="button primary">Zum Studio</a></div>'));
+    if (db.films.length) {
+        function listing() {
+            const q = $('#search').value.trim().toLowerCase(), norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+            const found = db.films.filter(f => norm([f.term, f.meaning, ...f.chars.map(c => pinyinLabel(c.py))].join(' ')).includes(norm(q)));
+            $('#results').innerHTML = found.length ? movieCards(found) : '<p>Kein passendes Drehbuch gefunden.</p>';
+        }
+        on('#search', 'input', listing);
+        listing();
+    }
+}
+function aside(d) {
+    return '<aside class="board"><div class="kicker">Aktueller Film</div><div class="big" lang="zh">' + esc(d.term) + '</div><p>' + esc(d.meaning || 'Neuer Entwurf') + '</p><ol class="steps">' + ['Lesart & Bestandteile', 'Deine Besetzung', 'Drehbuch'].map((s, i) => '<li class="' + (i === d.stage ? 'active' : '') + '">' + s + '</li>').join('') + '</ol></aside>';
+}
+function frame(d, body) {
+    write('<a class="back link" href="#studio">← Studio</a><div class="studio-grid">' + aside(d) + '<section class="panel">' + body + '</section></div>');
+}
+function previousParts(ch) {
+    for (const film of db.films) {
+        const scene = film.chars.find(c => c.ch === ch);
+        if (scene) return scene.parts;
+    }
+    return '';
+}
+function componentPicker(scene, index) {
+    const {ch, parts} = scene;
+    const choices = componentOptions(ch, lexCharacters, previousParts(ch));
+    const current = partsOf(parts).join(' ');
+    const buttons = choices.map(({value, label}) => {
+        const active = value === current;
+        return '<button type="button" class="split-choice" data-split="' + attr(value) + '" aria-pressed="' + active + '"><span lang="zh">' + esc(partsOf(value).join(' + ')) + '</span><small>' + esc(label) + '</small></button>';
+    }).join('');
+    const ids = lexCharacters[ch]?.[1] || '';
+    const partial = Array.from(ids).filter(c => !/[？?⿰-⿿]/u.test(c));
+    const pool = [...new Set([...choices.flatMap(choice => partsOf(choice.value)), ...partial, ...partsOf(parts)])];
+    const pieces = pool.map(part => '<button type="button" class="chip" data-append="' + attr(part) + '" aria-label="' + attr(part + ' hinzufügen') + '">' + esc(part) + ' ＋</button>').join('');
+    return '<fieldset class="component-picker" data-picker="' + index + '"><legend>Komponenten für ' + esc(ch) + ' wählen</legend><div class="split-options">' + buttons + '</div>' +
+        '<label class="chosen-parts">Deine Auswahl<input required data-parts="' + index + '" value="' + attr(parts) + '" aria-describedby="parts-help-' + index + '"></label>' +
+        '<details class="custom-parts"><summary>Einzelne Komponenten kombinieren</summary><p id="parts-help-' + index + '" class="hint">Leere die Auswahl und tippe die Teile in der gewünschten Reihenfolge an. Mehrfaches Antippen wiederholt ein Teil. Du kannst auch direkt ins Feld schreiben, etwa 口 + 一.</p><div class="actions">' + pieces + '</div><div class="actions"><button type="button" class="quiet" data-undo>Letztes Teil entfernen</button><button type="button" class="quiet" data-clear>Auswahl leeren</button></div></details></fieldset>';
+}
+function bindComponentPickers(sync) {
+    all('[data-picker]').forEach(panel => {
+        const input = panel.querySelector('[data-parts]');
+        const choices = [...panel.querySelectorAll('[data-split]')];
+        function highlight() {
+            const selected = parseComponentInput(input.value).join(' ');
+            choices.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.split === selected)));
+        }
+        function set(parts) {
+            input.value = parts.join(' ');
+            highlight();
+            sync();
+        }
+        input.addEventListener('input', highlight);
+        choices.forEach(b => b.onclick = () => set(partsOf(b.dataset.split)));
+        panel.querySelectorAll('[data-append]').forEach(b => b.onclick = () => set([...parseComponentInput(input.value), b.dataset.append]));
+        panel.querySelector('[data-undo]').onclick = () => set(parseComponentInput(input.value).slice(0, -1));
+        panel.querySelector('[data-clear]').onclick = () => set([]);
+    });
+}
+function editor(d) {
+    const choices = options(d.term, lexWords);
+    const select = choices.length > 1 ? '<label>Wörterbuch-Lesart<select id="variant">' + choices.map(([p, g], i) => '<option value="' + i + '" ' + (i === d.variant ? 'selected' : '') + '>' + esc(pinyinLabel(p) + ' · ' + g) + '</option>').join('') + '</select></label>' : '';
+    const sub = d.knownWord ? 'Prüfe die Aussprache im Wort und wähle ein kurzes Schlüsselwort für deinen Film.' : 'Prüfe die Lesart im Zusammenhang. Ergänze fehlende Angaben für deinen Film.';
+    const rows = d.chars.map((c, i) => '<div class="entryrow sheet"><div class="hgroup"><span class="han" lang="zh">' + esc(c.ch) + '</span><span class="hint">Zeichen ' + (i + 1) + ' von ' + d.chars.length + '</span></div><div class="fields">' + textInput('Pinyin', 'data-py="' + i + '"', c.py, 'required placeholder="z. B. míng oder ming2"') + textInput('Schlüsselwort des Zeichens', 'data-gloss="' + i + '"', c.gloss, 'required') + '</div>' + componentPicker(c, i) + '</div>').join('');
+    frame(d, '<div class="step">Schritt 1 von 3</div><h2>Zeichen vorbereiten</h2><p class="muted">' + sub + '</p><form id="prepare" class="sheet">' + select + (d.chars.length > 1 ? textInput('Bedeutung des ganzen Wortes', 'id="meaning"', d.meaning, 'required') : '') + rows + '<small id="props-help">Pinyin ohne Tonzeichen oder Ziffer steht für den neutralen Ton. Einige Lexikonhinweise sind auf Englisch.</small>' + errBox + '<div class="actions"><button class="primary">Weiter zur Besetzung →</button></div></form>');
+    const sync = () => {
+        d.chars.forEach((c, i) => {
+            c.py = $('[data-py="' + i + '"]').value.trim();
+            c.gloss = $('[data-gloss="' + i + '"]').value.trim();
+            c.parts = parseComponentInput($('[data-parts="' + i + '"]').value).join(' ');
+        });
+        d.meaning = d.chars.length === 1 ? d.chars[0].gloss : $('#meaning').value.trim();
+        save();
+    };
+    bindComponentPickers(sync);
+    on('#prepare', 'input', e => {
+        if (e.target.id !== 'variant')
+            sync();
+    });
+    on('#variant', 'change', e => {
+        db.draft = termDraft(d.term, lexCharacters, lexWords, Number(e.target.value));
+        db.draft.chars.forEach((scene, i) => scene.parts = d.chars[i].parts);
+        save();
+        render();
+    });
+    if (connectedURL && pass) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'quiet';
+        btn.textContent = 'Lesart mit Astra prüfen ✦';
+        $('#prepare').prepend(btn);
+        btn.onclick = async () => {
+            btn.disabled = true;
+            btn.textContent = 'Astra prüft …';
+            try {
+                const res = await fetch(connectedURL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + pass }, body: JSON.stringify({ mode: 'analyze', term: d.term }), signal: AbortSignal.timeout(60000) });
+                if (!res.ok)
+                    throw Error('HTTP ' + res.status);
+                const a = (await res.json()).analysis;
+                if (!a || !Array.isArray(a.chars) || typeof a.meaning !== 'string' || !a.meaning.trim() || a.chars.length !== d.chars.length || !a.chars.every((c, i) => c.ch === d.chars[i].ch && sound(c.py) && typeof c.gloss === 'string' && c.gloss.trim() && typeof c.parts === 'string' && partsOf(c.parts).length))
+                    throw Error('Antwort passt nicht zum Wort.');
+                if (!btn.isConnected || db.draft !== d)
+                    return;
+                if (!confirm('Vorschlag übernehmen? ' + a.chars.map(c => c.ch + ' ' + pinyinLabel(c.py) + ' (' + c.gloss + ')').join(' · ') + ' → ' + a.meaning))
+                    return;
+                d.chars = a.chars.map(c => ({ ch: c.ch, py: sound(c.py).marked, gloss: c.gloss, parts: c.parts }));
+                d.meaning = a.meaning;
+                save();
+                render();
+            }
+            catch (ex) {
+                if (btn.isConnected)
+                    error('Analyse fehlgeschlagen. ' + ex.message + ' Du kannst die Felder selbst bearbeiten.');
+            }
+            finally {
+                btn.disabled = false;
+                btn.textContent = 'Lesart mit Astra prüfen ✦';
+            }
+        };
+    }
+    on('#prepare', 'submit', e => {
+        e.preventDefault();
+        sync();
+        const invalid = d.chars.findIndex(c => !sound(c.py) || !c.gloss || !partsOf(c.parts).length);
+        if (invalid >= 0 || !d.meaning) {
+            error('Prüfe bei ' + (d.chars[invalid]?.ch || d.term) + ' die Pinyin-Silbe, Bedeutung und Komponenten. Nutze z. B. xue2 oder xué.');
+            return;
+        }
+        d.chars.forEach(c => c.py = sound(c.py).marked);
+        d.stage = 1;
+        d.script = '';
+        save();
+        render();
+    });
+}
+function mapGrid(list, maps) {
+    return '<div class="castlist">' + list.map(r => '<div><small>' + names[r.type] + ' · ' + esc(keyLabel(r)) + '</small><b>' + esc(maps[r.id] || 'offen') + '</b></div>').join('') + '</div>';
+}
+function castByScene(d, maps) {
+    return d.chars.map(c => '<div class="group"><strong>' + esc(c.ch) + ' · ' + esc(pinyinLabel(c.py)) + ' · ' + esc(c.gloss) + '</strong>' + mapGrid(slotList(c), maps) + '</div>').join('');
+}
+function casting(d) {
+    const slots = required(d), known = slots.filter(x => db.maps[x.id]), r = slots.find(x => !db.maps[x.id]);
+    if (!r) {
+        d.stage = 2;
+        if (!d.script)
+            d.script = scriptFor(d, db.maps);
+        save();
+        scriptEditor(d);
+        return;
+    }
+    const index = known.length + 1;
+    frame(d, '<div class="step">Besetzung · ' + index + ' von ' + slots.length + '</div><div class="hgroup"><span class="han" lang="zh">' + esc(r.ch) + '</span><span class="muted">' + esc(r.py) + ' · ' + names[r.type] + '</span></div><h2 class="challenge">' + esc(promptFor(r)) + '</h2><p class="muted">' + esc(hintFor(r)) + '</p><form class="sheet" id="casting">' + textInput('Deine Wahl', 'id="choice"', d.pending?.[r.id] || '', 'required autocomplete="off" maxlength="180"') + errBox + '<div class="actions"><button class="primary">Zuordnung merken →</button>' + button('prev', '← Zur Lesart', 'quiet') + '</div></form>' + (known.length ? '<details class="setting"><summary>Schon besetzt (' + known.length + ')</summary>' + mapGrid(known, db.maps) + '</details>' : ''));
+    on('#prev', 'click', () => {
+        d.stage = 0;
+        save();
+        render();
+    });
+    on('#choice', 'input', () => {
+        d.pending[r.id] = $('#choice').value;
+        save();
+    });
+    on('#casting', 'submit', e => {
+        e.preventDefault();
+        let val = $('#choice').value.trim();
+        if (!val) {
+            error('Trage deine persönliche Wahl ein.');
+            return;
+        }
+        db.maps[r.id] = val;
+        delete d.pending[r.id];
+        save();
+        render();
+        $('#choice')?.focus();
+    });
+}
+function promptBlock() {
+    return '<details class="setting"><summary>Mit ChatGPT weiterschreiben</summary><p class="hint">Kopiere die Regieanweisung in deinen Chat mit Astra. Setze die Antwort anschließend oben als Drehbuch ein.</p><textarea id="chatprompt" class="cliptext" aria-label="Regieanweisung für ChatGPT" readonly></textarea><div class="actions">' + button('copy', 'Regieanweisung kopieren', 'quiet') + '<a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" class="button quiet">ChatGPT öffnen ↗</a></div></details>';
+}
+function scriptEditor(d) {
+    const linked = Boolean(connectedURL && pass);
+    frame(d, '<div class="step">Schritt 3 von 3</div><h2>Dein Drehbuch</h2><p class="muted">Alle Rollen sind besetzt. Passe den lokalen Szenenentwurf an, bis du den Film vor dir siehst.</p><details class="setting"><summary>Besetzung ansehen</summary>' + castByScene(d, db.maps) + '</details><form class="sheet" id="finish"><label>Film für ' + esc(d.term) + '<textarea id="script" rows="' + Math.min(16, 5 + d.chars.length * 3) + '" required></textarea></label>' + errBox + '<div class="actions"><button class="primary">Drehbuch speichern</button>' + button('editdata', 'Lesart bearbeiten', 'quiet') + '</div></form><div class="actions">' + (linked ? button('generate', 'Mit Astra neu schreiben ✦', 'quiet') : '<a class="button quiet" href="#optionen">Live-Astra verbinden</a>') + '</div>' + promptBlock());
+    $('#script').value = d.script;
+    const payload = aiPayload(d, db.maps);
+    $('#chatprompt').value = director + '\n\n' + JSON.stringify(payload, null, 2);
+    on('#copy', 'click', async () => {
+        try {
+            await navigator.clipboard.writeText($('#chatprompt').value);
+            announce('Regieanweisung kopiert.');
+        }
+        catch {
+            $('#chatprompt').focus();
+            $('#chatprompt').select();
+            announce('Regieanweisung markiert. Kopiere sie mit dem Systemmenü.');
+        }
+    });
+    on('#editdata', 'click', () => {
+        d.stage = 0;
+        save();
+        render();
+    });
+    on('#script', 'input', e => {
+        d.script = e.target.value;
+        save();
+    });
+    on('#generate', 'click', async (e) => {
+        const b = e.currentTarget, old = d.script;
+        b.disabled = true;
+        b.textContent = 'Astra schreibt …';
+        try {
+            const resp = await fetch(connectedURL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + pass }, body: JSON.stringify(payload), signal: AbortSignal.timeout(60000) });
+            if (!resp.ok)
+                throw Error(resp.status === 401 ? 'Zugangscode prüfen.' : 'Dienst meldet HTTP ' + resp.status + '.');
+            const data = await resp.json();
+            if (typeof data.script !== 'string' || !data.script.trim())
+                throw Error('Der Dienst hat kein Drehbuch geliefert.');
+            if (db.draft !== d || !b.isConnected)
+                return;
+            if (d.script !== old && !confirm('Deine zwischenzeitliche Änderung durch die neue Fassung ersetzen?'))
+                return;
+            d.script = data.script.trim();
+            $('#script').value = d.script;
+            save();
+            announce('Astra hat den Entwurf überarbeitet.');
+        }
+        catch (ex) {
+            if (b.isConnected)
+                error('Live-Astra ist nicht erreichbar. ' + ex.message + ' Der bisherige Entwurf ist verfügbar.');
+        }
+        finally {
+            b.textContent = 'Mit Astra neu schreiben ✦';
+            b.disabled = false;
+        }
+    });
+    on('#finish', 'submit', e => {
+        e.preventDefault();
+        const script = $('#script').value.trim();
+        if (!script) {
+            error('Dein Drehbuch braucht einen Szenentext.');
+            return;
+        }
+        const id = globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+        const film = { id, term: d.term, meaning: d.meaning, chars: d.chars.map(c => ({ ...c })), script, castMap: Object.fromEntries(required(d).map(r => [r.id, db.maps[r.id]])), created: Date.now(), reviews: 0 };
+        db.films.unshift(film);
+        db.draft = null;
+        const ok = save();
+        go('film/' + id);
+        if (ok)
+            announce('Drehbuch gespeichert.');
+    });
+}
+function deleteFilm(film) {
+    const reading = film.chars.map(c => pinyinLabel(c.py)).join(' ');
+    if (!confirm('„' + film.term + '“ (' + reading + ' · ' + film.meaning + ') mit diesem Drehbuch und seinem Abfragestand löschen?')) return;
+    try {
+        const stored = localStorage.getItem(storeKey);
+        const current = stored ? JSON.parse(stored) : fresh();
+        if (!validBackup(current)) throw Error();
+        current.films = current.films.filter(item => item.id !== film.id);
+        localStorage.setItem(storeKey, JSON.stringify(current));
+        db = current;
+    } catch {
+        announce('Das Wort konnte nicht aus dem Browserspeicher gelöscht werden.');
+        return;
+    }
+    if (quiz?.films.includes(film.id)) quiz = null;
+    go('archiv');
+    announce('„' + film.term + '“ gelöscht.');
+}
+function filmPage(f) {
+    if (!f) {
+        go('archiv');
+        return;
+    }
+    write('<a class="back link" href="#archiv">← Alle Drehbücher</a><section class="widesheet">' + title('Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p><div class="actions">' + button('quizfilm', 'Jetzt abfragen →', 'primary') + button('edit', 'Text bearbeiten', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div><div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div><details class="setting"><summary>Persönliche Besetzung</summary>' + castByScene(f, f.castMap || db.maps) + '</details></section>');
+    on('#quizfilm', 'click', () => beginQuiz([f]));
+    on('#delete-film', 'click', () => deleteFilm(f));
+    on('#edit', 'click', () => {
+        $('#story').hidden = true;
+        $('#edit').disabled = true;
+        $('#editarea').innerHTML = '<label>Drehbuch bearbeiten<textarea id="revise" rows="10"></textarea></label><div class="actions">' + button('commit', 'Änderung speichern', 'primary') + button('cancel', 'Abbrechen', 'quiet') + '</div>' + errBox;
+        $('#revise').value = f.script;
+        on('#cancel', 'click', render);
+        on('#commit', 'click', () => {
+            const s = $('#revise').value.trim();
+            if (!s) {
+                error('Trage einen Szenentext ein.');
+                return;
+            }
+            f.script = s;
+            save();
+            render();
+        });
+    });
+}
+function fundus() {
+    const entries = Object.entries(db.maps).filter(([k]) => k.startsWith(filterType + ':')).sort(([a], [b]) => a.localeCompare(b, 'de'));
+    write(title('Besetzung', 'Dein Fundus', 'Astra verwendet jede bestätigte Zuordnung auch in deinen nächsten Filmen.') + '<div class="pills chipline">' + Object.entries({ actor: 'Actors', set: 'Sets', room: 'Ton-Orte', prop: 'Requisiten' }).map(([k, v]) => '<button class="chip" data-filter="' + k + '" aria-pressed="' + (k === filterType) + '">' + v + '</button>').join('') + '</div>' + (entries.length ? mapGrid(entries.map(([id]) => ({ id, type: filterType, key: id.slice(id.indexOf(':') + 1) })), db.maps) : emptyState('Hier ist noch nichts besetzt.', 'Beim nächsten neuen Element fragt Astra nach deiner Wahl.')));
+    if (entries.length) {
+        const edit = document.createElement('form');
+        edit.className = 'panel sheet widesheet';
+        edit.innerHTML = '<h3>Zuordnung ändern</h3><label>Element<select id="editkey">' + entries.map(([id]) => '<option value="' + attr(id) + '">' + esc(keyLabel({ type: filterType, key: id.slice(id.indexOf(':') + 1) })) + '</option>').join('') + '</select></label><label>Deine Wahl<input id="newval" maxlength="180" required></label><small>Die Änderung gilt für neue Drehbücher. Gespeicherte Filme behalten ihre Besetzung.</small><div><button class="quiet">Änderung speichern</button></div>';
+        app.append(edit);
+        const change = () => $('#newval').value = db.maps[$('#editkey').value];
+        change();
+        on('#editkey', 'change', change);
+        edit.onsubmit = e => {
+            e.preventDefault();
+            const id = $('#editkey').value, v = $('#newval').value.trim();
+            if (!v)
+                return;
+            const d = db.draft, regenerate = d?.stage === 2 && required(d).some(s => s.id === id);
+            if (regenerate && !confirm('Den offenen Szenenentwurf mit der geänderten Besetzung neu erstellen?'))
+                return;
+            for (const film of db.films)
+                if (!film.castMap)
+                    film.castMap = Object.fromEntries(required(film).map(r => [r.id, db.maps[r.id]]));
+            db.maps[id] = v;
+            if (regenerate)
+                d.script = scriptFor(d, db.maps);
+            save();
+            fundus();
+            announce('Zuordnung geändert.');
+        };
+    }
+    all('[data-filter]').forEach(b => b.onclick = () => {
+        filterType = b.dataset.filter;
+        fundus();
+    });
+}
+function beginQuiz(films) {
+    if (!films.length)
+        return;
+    const cards = films.flatMap(f => questions(f, f.castMap || db.maps).map(x => ({ ...x, id: f.id })));
+    quiz = { cards, total: cards.length, correct: 0, retries: 0, revealed: false, answer: '', films: films.map(x => x.id) };
+    go('lernen');
+}
+function practice() {
+    const count = db.films.length;
+    write(title('Gedächtnistraining', 'Abfrage', 'Rufe Aussprache, Besetzung und Handlung ab. Nach deiner Antwort vergleichst du sie mit deinem Drehbuch.') + (count ? '<div class="panel widesheet"><h3>Welche Filme möchtest du üben?</h3><div class="actions">' + button('allfilms', 'Alle Filme abfragen →', 'primary') + '</div></div><div class="shelf"><h2>Einzelnen Film wählen</h2><div class="actions">' + db.films.map(f => '<button class="quiet" data-practice="' + attr(f.id) + '">' + esc(f.term) + ' · ' + esc(f.meaning) + '</button>').join('') + '</div></div>' : emptyState('Deine erste Abfrage wartet auf einen Film.', 'Speichere zuerst ein Drehbuch mit deiner persönlichen Besetzung.') + '<div class="actions"><a class="button primary" href="#studio">Film starten</a></div>'));
+    on('#allfilms', 'click', () => beginQuiz(db.films));
+    all('[data-practice]').forEach(b => b.onclick = () => beginQuiz([db.films.find(x => x.id === b.dataset.practice)]));
+}
+function quizPage() {
+    if (!quiz) {
+        go('abfrage');
+        return;
+    }
+    const q = quiz.cards[0];
+    if (!q) {
+        write('<section class="panel qcard">' + title('Abfrage beendet', 'Alles erinnert.', quiz.correct + ' Fragen beantwortet · ' + quiz.retries + ' zusätzliche Wiederholungen.') + '<div class="actions"><a class="button primary" href="#abfrage">Zur Abfrage</a><a class="button" href="#studio">Ins Studio</a></div></section>');
+        return;
+    }
+    write('<div class="qcard"><a href="#abfrage" class="link back">← Abfrage verlassen</a><section class="panel"><div class="step">Abfrage · ' + quiz.correct + ' von ' + quiz.total + ' sicher</div><div class="bigfocus" lang="zh">' + esc(q.cue.split(' (')[0]) + '</div>' + (q.cue.includes(' (') ? '<p class="hint">' + esc(q.cue.slice(q.cue.indexOf(' (') + 2, -1)) + '</p>' : '') + '<h2 class="challenge">' + esc(q.q) + '</h2><form id="recall" class="sheet"><label>Deine Erinnerung <span class="hint">(laut sagen oder notieren)</span><textarea id="answer" rows="2" ' + (quiz.revealed ? 'readonly' : '') + '></textarea></label>' + (quiz.revealed ? '<div class="sample"><small>Deine gespeicherte Antwort</small><p class="break" style="white-space:pre-wrap">' + esc(q.a) + '</p></div><div class="actions">' + button('retry', 'Noch einmal', 'quiet') + button('correct', 'Erinnert ✓', 'primary') + '</div>' : '<div><button class="primary">Antwort aufdecken</button></div>') + '</form></section></div>');
+    $('#answer').value = quiz.answer;
+    on('#answer', 'input', e => quiz.answer = e.target.value);
+    on('#recall', 'submit', e => {
+        e.preventDefault();
+        quiz.revealed = true;
+        quizPage();
+    });
+    function next(retry) {
+        const card = quiz.cards.shift();
+        if (retry) {
+            quiz.cards.push(card);
+            quiz.retries++;
+        }
+        else
+            quiz.correct++;
+        quiz.revealed = false;
+        quiz.answer = '';
+        if (!quiz.cards.length) {
+            for (const f of db.films)
+                if (quiz.films.includes(f.id))
+                    f.reviews = (f.reviews || 0) + 1;
+            save();
+        }
+        quizPage();
+    }
+    on('#retry', 'click', () => next(true));
+    on('#correct', 'click', () => next(false));
+}
+function validBackup(v) {
+    const obj = x => x && typeof x === 'object' && !Array.isArray(x), str = x => typeof x === 'string';
+    if (!obj(v) || v.version !== 1 || !obj(v.maps) || !Array.isArray(v.films))
+        return false;
+    const mapsOk = m => obj(m) && Object.entries(m).every(([k, z]) => /^(actor|set|room|prop):.+$/u.test(k) && str(z) && z.trim());
+    if (!mapsOk(v.maps))
+        return false;
+    const shape = d => obj(d) && str(d.term) && /^\p{Script=Han}+$/u.test(d.term) && str(d.meaning) && Array.isArray(d.chars) && d.chars.length === [...d.term].length && d.chars.map(c => c?.ch).join('') === d.term && d.chars.every(c => obj(c) && str(c.py) && str(c.parts) && str(c.gloss));
+    const filled = d => d.meaning.trim() && d.chars.every(c => sound(c.py) && partsOf(c.parts).length && c.gloss.trim());
+    const ids = new Set();
+    for (const f of v.films) {
+        if (!shape(f) || !filled(f) || !str(f.id) || !/^[\w-]+$/.test(f.id) || ids.has(f.id) || !str(f.script) || !f.script.trim() || !mapsOk(f.castMap || v.maps) || !required(f).every(r => (f.castMap || v.maps)[r.id]))
+            return false;
+        ids.add(f.id);
+    }
+    if (v.draft) {
+        const d = v.draft;
+        if (!shape(d) || ![0, 1, 2].includes(d.stage) || !str(d.script) || !obj(d.pending) || !Object.values(d.pending).every(str) || (d.stage > 0 && !filled(d)) || (d.stage === 2 && !required(d).every(r => v.maps[r.id])))
+            return false;
+    }
+    return true;
+}
+function clearPersonalState() {
+    db = fresh();
+    quiz = null;
+    filterType = 'actor';
+    connectedURL = '';
+    pass = '';
+}
+function resetStudio() {
+    if (!confirm('Alle persönlichen Daten von Hanzi Studio in diesem Browser endgültig löschen? Dazu gehören Wörter und Drehbücher, Abfragestände, der offene Entwurf, der Fundus sowie die Astra-Verbindungsdaten.')) return;
+    try {
+        sessionStorage.removeItem(storeKey + ':pass');
+        localStorage.removeItem(storeKey + ':endpoint');
+        localStorage.removeItem(storeKey);
+    } catch {
+        error('Der Browser konnte das Zurücksetzen nicht abschließen. Bitte versuche es erneut.');
+        return;
+    }
+    clearPersonalState();
+    go('studio');
+    announce('Alle persönlichen Studio-Daten gelöscht.');
+}
+function settings() {
+    write('<section class="widesheet">' + title('Studio', 'Einstellungen &amp; Sicherung') + (db.draft ? '<a href="#entwurf" class="button quiet">← Zurück zum Entwurf für ' + esc(db.draft.term) + '</a>' : '') + '<details class="setting" open><summary>Meine Filme sichern</summary><p class="hint">Filme, Entwurf und Zuordnungen liegen in diesem Browser. Eine JSON-Sicherung kannst du auch auf einem anderen Gerät einlesen.</p><div class="actions">' + button('export', 'Sicherung exportieren', 'quiet') + '<label class="button quiet">Sicherung einlesen<input id="import" type="file" hidden accept=".json,application/json"></label></div></details><details class="setting" ><summary>Live-Astra verbinden (optional)</summary><p class="hint">Komponentenvorschläge und eigene Drehbücher funktionieren offline. Hier kannst du zusätzlich einen eigenen Dienst anschließen, der die OpenAI-API für neue KI-Vorschläge aufruft. Die App sendet die aktuellen Filmdaten erst beim Klick auf die jeweilige KI-Funktion. Den Dienst und die Anleitung findest du im Download unter „astra-dienst“.</p><form class="sheet" id="connect">' + textInput('HTTPS-Adresse deines eingerichteten Workers', 'id="endpoint"', connectedURL, 'type="url" placeholder="https://dein-dienst.workers.dev" required') + textInput('Persönlicher Dienst-Zugangscode', 'id="token"', pass, 'type="password" required autocomplete="off"') + '<div class="actions"><button class="primary">Verbindung speichern</button>' + button('unlink', 'Verbindung entfernen', 'quiet') + '</div></form></details><details class="setting"><summary>Installation &amp; Offline-Nutzung</summary><p>' + esc(location.protocol === 'file:' ? 'Lokale Vorschau. Installieren kannst du die auf GitHub Pages geöffnete App.' : offlineReady ? 'Die App-Dateien und das Lexikon sind für den Offline-Start geladen.' : 'Für den Offline-Start die Seite online geöffnet lassen, bis der Browser die App geladen hat.') + '</p><p class="hint">Auf dem iPhone in Safari „Teilen → Zum Home-Bildschirm“ wählen. In Chrome oder Edge die Installationsfunktion im Browsermenü verwenden.</p></details><details class="setting refs"><summary>Methode und Wörterbücher</summary><p>Die Hanzi Movie Method stammt von Mandarin Blueprint. Hanzi Studio ist ein eigenständiges Lernwerkzeug. Zeichenzerlegungen sind editierbare Vorschläge. Quellen: <a href="https://www.mandarinblueprint.com/blog/new-pinyin-chart/">Pinyin-Tabelle</a>, <a href="https://github.com/skishore/makemeahanzi">Make Me a Hanzi</a>, <a href="https://github.com/drkameleon/complete-hsk-vocabulary">Complete HSK Vocabulary</a> und <a href="./QUELLEN.txt">Datenlizenzen</a>.</p></details>' + '<details class="setting"><summary>Alle Daten löschen</summary><p class="hint">Entfernt Wörter, Drehbücher, Lernfortschritt, Entwurf, Fundus und Verbindungsdaten aus diesem Browser.</p><div class="actions">' + button('reset-studio', 'Alle Daten löschen', 'danger') + '</div></details>' + errBox + '</section>');
+    on('#reset-studio', 'click', resetStudio);
+    on('#export', 'click', () => {
+        const u = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }));
+        const a = document.createElement('a');
+        a.href = u;
+        a.download = 'hanzi-studio-' + new Date().toISOString().slice(0, 10) + '.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(u), 2000);
+    });
+    on('#import', 'change', async (e) => {
+        const file = e.target.files[0];
+        if (!file)
+            return;
+        try {
+            const v = JSON.parse(await file.text());
+            if (!validBackup(v))
+                throw Error();
+            if (!confirm(v.films.length + ' Filme laden und deinen aktuellen Lernstand durch diese Sicherung ersetzen?'))
+                return;
+            db = v;
+            quiz = null;
+            save();
+            render();
+            announce('Sicherung eingelesen.');
+        }
+        catch {
+            error('Diese Datei ist keine gültige Hanzi-Studio-Sicherung.');
+        }
+        finally {
+            e.target.value = '';
+        }
+    });
+    on('#connect', 'submit', e => {
+        e.preventDefault();
+        let url;
+        try {
+            url = new URL($('#endpoint').value);
+            if (url.protocol !== 'https:' || url.username || url.password)
+                throw Error();
+        }
+        catch {
+            error('Verwende die HTTPS-Adresse deines eigenen Dienstes.');
+            return;
+        }
+        const token = $('#token').value.trim();
+        if (!token) {
+            error('Gib den persönlichen Dienst-Zugangscode ein.');
+            return;
+        }
+        connectedURL = url.href;
+        pass = token;
+        try {
+            localStorage.setItem(storeKey + ':endpoint', connectedURL);
+            sessionStorage.setItem(storeKey + ':pass', pass);
+        }
+        catch {
+        }
+        announce('Verbindungsdaten gespeichert.');
+        if (db.draft)
+            go('entwurf');
+        else
+            render();
+    });
+    on('#unlink', 'click', () => {
+        connectedURL = '';
+        pass = '';
+        try {
+            localStorage.removeItem(storeKey + ':endpoint');
+            sessionStorage.removeItem(storeKey + ':pass');
+        }
+        catch {
+        }
+        render();
+        announce('Verbindungsdaten entfernt.');
+    });
+}
+function render() {
+    const path = location.hash.slice(1) || 'studio';
+    const [route, id] = path.split('/');
+    document.querySelectorAll('nav a').forEach(a => {
+        const section = ({ entwurf: 'studio', film: 'archiv', lernen: 'abfrage' })[route] || route;
+        if (a.hash === '#' + section)
+            a.setAttribute('aria-current', 'page');
+        else
+            a.removeAttribute('aria-current');
+    });
+    if (route === 'entwurf' && db.draft) {
+        const d = db.draft;
+        if (d.stage === 0)
+            editor(d);
+        else if (d.stage === 1)
+            casting(d);
+        else
+            scriptEditor(d);
+    }
+    else if (route === 'archiv')
+        archive();
+    else if (route === 'film')
+        filmPage(db.films.find(f => f.id === id));
+    else if (route === 'abfrage')
+        practice();
+    else if (route === 'lernen')
+        quizPage();
+    else if (route === 'fundus')
+        fundus();
+    else if (route === 'optionen')
+        settings();
+    else
+        studio();
+}
+window.addEventListener('hashchange', () => {
+    render();
+    app.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+});
+window.addEventListener('storage', e => {
+    if (e.key === storeKey + ':endpoint' && e.newValue === null) {
+        connectedURL = '';
+        pass = '';
+        try { sessionStorage.removeItem(storeKey + ':pass'); } catch {}
+        render();
+        return;
+    }
+    if (e.key !== storeKey) return;
+    if (e.newValue === null) {
+        clearPersonalState();
+        try { sessionStorage.removeItem(storeKey + ':pass'); } catch {}
+        render();
+        return;
+    }
+    try {
+        const next = JSON.parse(e.newValue);
+        if (validBackup(next)) {
+            db = next;
+            if (quiz?.films.some(id => !db.films.some(f => f.id === id))) quiz = null;
+            render();
+        }
+    }
+    catch {
+    }
+});
+render();
+if (loadIssue)
+    announce(loadIssue);
+if ('serviceWorker' in navigator && location.protocol !== 'file:')
+    navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+        offlineReady = true;
+    }).catch(() => {
+    });

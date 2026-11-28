@@ -1,0 +1,6 @@
+{
+  "name":"hanzi-studio-astra",
+  "main":"worker.mjs",
+  "compatibility_date":"2025-06-01",
+  "vars":{"ALLOWED_ORIGIN":"https://DEIN-NAME.github.io","MODEL":"gpt-4.1-mini"}
+}
