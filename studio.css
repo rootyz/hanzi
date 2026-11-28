@@ -116,3 +116,59 @@ background:repeating-linear-gradient(to top,transparent 0,transparent calc(33.33
     .revealed-answer .answer-seal{animation:impress-seal .34s ease-out both}
 }
 @media(prefers-reduced-motion:reduce){.ink-bloom{display:none}}
+
+/* Appearance controls stay within reach while reviewing a card. */
+header{position:relative;z-index:2}
+#appearance-menu{position:relative}
+#appearance-menu summary{list-style:none;padding:7px 12px;border:1px solid var(--line);border-radius:20px;font-size:14px}
+#appearance-menu summary::-webkit-details-marker{display:none}
+#appearance-menu summary::after{content:"";display:inline-block;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);margin-left:8px}
+#appearance-controls{position:absolute;right:0;top:calc(100% + 8px);width:min(265px,calc(100vw - 40px));padding:16px;display:grid;gap:14px;border:1px solid var(--line);border-radius:12px;background:var(--cream);box-shadow:0 12px 32px #10191326}
+#appearance-controls label:has(input){display:flex;align-items:center;gap:9px}
+#appearance-controls input{margin:0;width:1.12rem;height:1.12rem;flex:none;accent-color:var(--red)}
+@media(max-width:760px){.bar{justify-content:space-between}.bar nav{order:3}#appearance-menu{margin-left:auto}}
+
+/* Two distant ink washes move across the page margins. */
+.ink-landscape{display:none}
+:root[data-backdrop=mist] .ink-landscape{display:block;position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:-1}
+body{isolation:isolate}
+.ink-landscape::before,.ink-landscape::after{content:"";position:absolute;bottom:-2vh;width:65vw;height:clamp(125px,30vh,350px);
+    background:linear-gradient(165deg,var(--mist-ink,#486052),transparent 82%);
+    clip-path:polygon(0 14%,6% 25%,14% 13%,17% 7%,22% 20%,25% 17%,33% 38%,38% 34%,44% 47%,52% 39%,61% 60%,69% 56%,78% 75%,82% 71%,93% 92%,100% 97%,100% 100%,0 100%)}
+.ink-landscape::before{left:-4vw;opacity:.09}
+.ink-landscape::after{right:-5vw;height:clamp(95px,23vh,248px);transform:scaleX(-1);opacity:.065}
+@media(prefers-reduced-motion:no-preference){
+    .ink-landscape::before{animation:mist-left 38s ease-in-out infinite alternate}
+    .ink-landscape::after{animation:mist-right 51s ease-in-out infinite alternate}
+}
+@keyframes mist-left{to{transform:translate(2vw,5px)}}
+@keyframes mist-right{to{transform:translate(-1.6vw,-4px) scaleX(-1)}}
+@media (hover:hover) and (pointer:fine) and (forced-colors:none){
+    :root[data-cursor=brush]{cursor:url("./brush.png") 2 2,auto}
+    :root[data-cursor=brush] :is(a,button:not(:disabled),summary,select,label.button,input[type=checkbox]){
+        cursor:url("./brush-active.png") 2 2,pointer}
+    :root[data-cursor=brush] :is(textarea,input:not([type=checkbox]):not([type=file])){cursor:text}
+}
+
+:root[data-palette=night]{
+    color-scheme:dark;--paper:#171d1d;--cream:#202928;--ink:#eeeae0;--soft:#babfb3;--line:#47534e;
+    --red:#f09a80;--mist-ink:#a4c9ae
+}
+[data-palette=night] :is(input,select,textarea,.chip){background:#1b2322;border-color:#667369}
+[data-palette=night] :is(.primary,.logo){color:#231916}
+[data-palette=night] .primary:hover{background:#ffa58b}
+[data-palette=night] :is(.bar nav a:hover,.bar nav a[aria-current=page],button[aria-pressed=true],.split-choice[aria-pressed=true],.fundus-tile:hover,.sample,.dash-week>div){background:#34433a}
+[data-palette=night] .empty .sym{background:#352d29;border-color:#60564a}
+[data-palette=night] .empty{border-color:var(--line)}
+[data-palette=night] :is(.slot-key,#prop-match){color:#c9ddbd}
+[data-palette=night] .slot-key[lang=zh]{color:var(--ink)}
+[data-palette=night] :is(.error,button.danger){color:#ffb49e}
+[data-palette=night] button.danger:hover{background:#432f2b}
+[data-palette=night] :focus-visible{outline-color:#a3c6a4}
+[data-palette=night] #notice:not(:empty){background:#d5e3c9;color:#18221e}
+[data-palette=night] .dash{--forest:#a7cbb5;--clay:#e99176;--sand:#b5a88d}
+[data-palette=night] .dash-today{background:#254a40}
+[data-palette=night] .dash-plot{background:repeating-linear-gradient(to top,transparent 0,transparent calc(33.33% - 1px),var(--line) 33.33%)}
+[data-palette=night] .film-sheet .title h1::after{background:linear-gradient(176deg,#9db9a8 54%,#81988d 80%,transparent 82%)}
+[data-palette=night] .photo-preview,[data-palette=night] .cast-photo{background:#303934}
+@media(forced-colors:active){.ink-landscape{visibility:hidden}}

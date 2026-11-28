@@ -82,3 +82,7 @@ Die drei lesbaren JavaScript-Dateien **basis.js**, **film.js** und **app.js** en
 Unter **Dashboard** findest du fällige Karten, die Lernaktivität der letzten 7, 30 oder 90 Tage, deine Lernserie und die nächsten sieben Wiederholungstage. Die Erinnerungsquote verwendet den ersten Versuch einer Karte pro Runde. Weitere Versuche zählen zur Aktivität. Ein Vergleich mit der Vorperiode erscheint, sobald für beide Zeiträume Erstversuche und ausreichend Verlauf vorliegen.
 
 **Gezielt wiederholen** zeigt bis zu fünf Karten mit Fehlversuchen unter ihren letzten acht Erstversuchen. Die Runde lässt sich direkt starten. **Karten nach Typ** zeigt die Fälligkeit und den aktuellen Intervallstand; **Zeichen & Wörter** verbindet die Zahlen aus Archiv und Living Links. Frühere Sicherungen liefern ihren bestehenden Lernstand. Tagesstatistiken beginnen mit der ersten Bewertung in dieser Version und sind in der JSON-Sicherung enthalten. Wird eine Karte entfernt, bleibt ihre frühere Aktivität als anonyme Tagessumme erhalten.
+
+## Darstellung
+
+Über **Darstellung** oben im Studio wählst du Hell, Nachtmodus oder das Farbschema deines Geräts. Tuschehintergrund und Pinsel-Mauszeiger lassen sich separat ausschalten. Bei reduzierter Bewegung steht die Landschaft still. Die Auswahl wird auf diesem Gerät gespeichert.

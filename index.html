@@ -2,10 +2,15 @@
 <html lang="de"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f6f3eb"><meta name="description" content="Deine persönlichen Hanzi-Filme mit Astra erstellen und aus dem Gedächtnis abrufen.">
+<script src="./appearance.js"></script>
 <link rel="icon" href="./icon-192.png"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="manifest" href="./app.webmanifest"><link rel="stylesheet" href="./studio.css">
 <title>Hanzi Studio · Astra</title></head>
 <body><header><div class="bar"><a class="brand" href="#studio"><span class="logo" aria-hidden="true">映</span>Hanzi Studio</a>
-<nav aria-label="Hauptnavigation"><a href="#studio">Studio</a><a href="#dashboard">Dashboard</a><a href="#archiv">Archiv</a><a href="#abfrage">Abfrage</a><a href="#fundus">Fundus</a></nav></div></header>
+<nav aria-label="Hauptnavigation"><a href="#studio">Studio</a><a href="#dashboard">Dashboard</a><a href="#archiv">Archiv</a><a href="#abfrage">Abfrage</a><a href="#fundus">Fundus</a></nav><details id="appearance-menu"><summary>Darstellung</summary>
+<form id="appearance-controls" aria-label="Darstellung"><label>Farbschema<select name="theme"><option value="system">Wie auf dem Gerät</option><option value="light">Hell</option><option value="dark">Nachtmodus</option></select></label>
+<label><input type="checkbox" name="landscape"> Bewegter Tuschehintergrund</label>
+<label><input type="checkbox" name="brush"> Pinsel-Mauszeiger</label></form></details></div></header>
+<div class="ink-landscape" aria-hidden="true"></div>
 <main id="app" tabindex="-1"><p>Studio wird geöffnet …</p></main>
 <footer><span><i class="dot"></i> Astra · Hanzi Movie Studio</span><a href="#optionen">Einstellungen &amp; Sicherung</a></footer>
 <div role="status" aria-live="polite" id="notice"></div>
