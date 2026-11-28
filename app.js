@@ -131,6 +131,19 @@ function previousParts(ch) {
     }
     return '';
 }
+function savedPropMenu() {
+    const entries = Object.entries(db.maps).filter(([id]) => id.startsWith('prop:'))
+        .sort((a, b) => a[1].localeCompare(b[1], 'de'));
+    const buttons = entries.map(([id, name]) => {
+        const part = id.slice(5);
+        return '<button type="button" class="prop-option" data-append="' + attr(part) + '">' +
+            '<span lang="zh">' + esc(part) + '</span><span>' + esc(name) + '</span></button>';
+    }).join('');
+    const content = entries.length ? '<label>Nach Zeichen oder Requisit suchen<input type="search" autocomplete="off" data-prop-search></label>' +
+        '<div class="prop-options">' + buttons + '</div><p class="hint" data-no-props hidden>Kein passendes Requisit gefunden.</p>' :
+        '<p class="hint">Dein Fundus enthält noch keine Requisiten. <a href="#fundus">Zum Fundus</a></p>';
+    return '<details class="prop-menu"><summary>Requisiten aus dem Fundus wählen (' + entries.length + ')</summary>' + content + '</details>';
+}
 function componentPicker(scene, index) {
     const {ch, parts} = scene;
     const choices = componentOptions(ch, lexCharacters, previousParts(ch));
@@ -145,7 +158,7 @@ function componentPicker(scene, index) {
     const pieces = pool.map(part => '<button type="button" class="chip" data-append="' + attr(part) + '" aria-label="' + attr(part + ' hinzufügen') + '">' + esc(part) + ' ＋</button>').join('');
     return '<fieldset class="component-picker" data-picker="' + index + '"><legend>Komponenten für ' + esc(ch) + ' wählen</legend><div class="split-options">' + buttons + '</div>' +
         '<label class="chosen-parts">Deine Auswahl<input required data-parts="' + index + '" value="' + attr(parts) + '" aria-describedby="parts-help-' + index + '"></label>' +
-        '<details class="custom-parts"><summary>Einzelne Komponenten kombinieren</summary><p id="parts-help-' + index + '" class="hint">Leere die Auswahl und tippe die Teile in der gewünschten Reihenfolge an. Mehrfaches Antippen wiederholt ein Teil. Du kannst auch direkt ins Feld schreiben, etwa 口 + 一.</p><div class="actions">' + pieces + '</div><div class="actions"><button type="button" class="quiet" data-undo>Letztes Teil entfernen</button><button type="button" class="quiet" data-clear>Auswahl leeren</button></div></details></fieldset>';
+        savedPropMenu() + '<details class="custom-parts"><summary>Einzelne Komponenten kombinieren</summary><p id="parts-help-' + index + '" class="hint">Leere die Auswahl und tippe die Teile in der gewünschten Reihenfolge an. Mehrfaches Antippen wiederholt ein Teil. Du kannst auch direkt ins Feld schreiben, etwa 口 + 一.</p><div class="actions">' + pieces + '</div></details><div class="actions"><button type="button" class="quiet" data-undo>Letztes Teil entfernen</button><button type="button" class="quiet" data-clear>Auswahl leeren</button></div></fieldset>';
 }
 function bindComponentPickers(sync) {
     all('[data-picker]').forEach(panel => {
@@ -159,6 +172,20 @@ function bindComponentPickers(sync) {
             input.value = parts.join(' ');
             highlight();
             sync();
+        }
+        const search = panel.querySelector('[data-prop-search]');
+        if (search) {
+            const options = [...panel.querySelectorAll('.prop-option')];
+            search.addEventListener('input', e => {
+                e.stopPropagation();
+                const term = search.value.trim().toLocaleLowerCase('de');
+                for (const option of options)
+                    option.hidden = !option.textContent.toLocaleLowerCase('de').includes(term);
+                panel.querySelector('[data-no-props]').hidden = options.some(option => !option.hidden);
+            });
+            search.addEventListener('keydown', e => {
+                if (e.key === 'Enter' && !e.isComposing) e.preventDefault();
+            });
         }
         input.addEventListener('input', highlight);
         choices.forEach(b => b.onclick = () => set(partsOf(b.dataset.split)));
@@ -521,7 +548,7 @@ function fundusForm(type) {
     const [keyLabelText, valueLabel, example] = fundusFields[type];
     let keyField;
     if (type === 'prop') {
-        keyField = '<input id="addkey" placeholder="z. B. 一" required autocomplete="off">';
+        keyField = '<input id="addkey" placeholder="z. B. 一" aria-describedby="prop-match" required autocomplete="off">';
     } else {
         const field = type === 'set' ? 'final' : 'actor';
         const keys = type === 'actor' ? actorGroups.flatMap(g => g.keys) : type === 'room' ? ['1','2','3','4','5'] :
@@ -537,7 +564,8 @@ function fundusForm(type) {
     }
     return '<form id="add-mapping" class="sheet widesheet"><div class="fields"><label>' +
         keyLabelText + keyField + '</label>' + textInput(valueLabel,'id="addval"','','required maxlength="180" placeholder="' + example + '"') +
-        '</div>' + photoField(type) + '<p class="error" id="add-error" role="alert"></p><div><button class="primary">' + names[type] + ' speichern</button></div></form>';
+        '</div>' + (type === 'prop' ? '<p id="prop-match" role="status" aria-live="polite" aria-atomic="true"></p>' : '') +
+        photoField(type) + '<p class="error" id="add-error" role="alert"></p><div><button class="primary">' + names[type] + ' speichern</button></div></form>';
 }
 function addMapping(event) {
     event.preventDefault();
@@ -548,26 +576,114 @@ function addMapping(event) {
         return;
     }
     const id = filterType + ':' + key;
-    if (Object.hasOwn(db.maps,id)) {
-        $('#add-error').textContent = 'Bereits zugeordnet: ' + db.maps[id] + '. Unter „Zuordnung ändern“ kannst du sie bearbeiten.';
-        return;
-    }
-    commitMapping(event.currentTarget, id, () => { db.maps[id]=value; }, () => {
+    const form = event.currentTarget;
+    const done = () => {
         fundus();
         announce(keyLabel({type:filterType,key}) + ' → ' + value + ' gespeichert.');
         $('#fundus-add summary')?.focus();
+    };
+    if (Object.hasOwn(db.maps,id)) {
+        if (filterType === 'prop' && form.dataset.editId === id)
+            changeMapping(form, id, value, done);
+        else
+            $('#add-error').textContent = 'Bereits zugeordnet: ' + db.maps[id] + '. Unter „Zuordnung ändern“ kannst du sie bearbeiten.';
+        return;
+    }
+    commitMapping(form, id, () => { db.maps[id]=value; }, done);
+}
+function changeMapping(form, id, value, done) {
+    const draft = db.draft;
+    const affectsDraft = draft?.stage === 2 && value !== db.maps[id] && draft.chars.some(c =>
+        slotList(c).some(slot => slot.id === id && !(slot.type === 'room' && c.room)));
+    if (affectsDraft && !confirm('Den offenen Szenenentwurf mit der geänderten Besetzung neu erstellen?')) return;
+    commitMapping(form, id, () => {
+        for (const film of db.films)
+            if (film.mode !== 'link' && !film.castMap)
+                film.castMap = Object.fromEntries(required(film).map(slot => [slot.id, db.maps[slot.id]]));
+        db.maps[id] = value;
+        if (!id.startsWith('room:')) pruneReviewState(db);
+        if (affectsDraft) draft.script = scriptFor(draft, db.maps);
+    }, done);
+}
+function toneTiles() {
+    const tiles = toneRooms.slice(1).map((rooms, index) => {
+        const tone = String(index + 1), current = db.maps['room:' + tone];
+        const choices = [...new Set([...rooms, current].filter(Boolean))];
+        const options = choices.map(room => '<option value="' + attr(room) + '"' +
+            (room === current ? ' selected' : '') + '>' + esc(room) + '</option>').join('');
+        return '<form class="fundus-tile tone-tile" data-tone="' + tone + '"><label><span class="slot-key">' +
+            keyLabel({type:'room', key:tone}) + '</span><select>' + (current ? '' : '<option disabled selected>Ort wählen</option>') +
+            options + '<option value="">Eigenen Ort eingeben …</option></select></label>' +
+            '<div class="tone-custom" hidden><label>Eigener Ort<input maxlength="180" autocomplete="off"></label>' +
+            '<button class="quiet">Ort speichern</button></div></form>';
+    }).join('');
+    return '<p class="hint">Wähle den Standardort für neue Filme. Die Auswahl wird sofort gespeichert.</p><div class="fundus-grid">' + tiles + '</div>';
+}
+function bindToneTiles() {
+    all('[data-tone]').forEach(form => {
+        const tone = form.dataset.tone, id = 'room:' + tone, select = form.querySelector('select');
+        const custom = form.querySelector('.tone-custom'), input = form.querySelector('input');
+        function commit(value) {
+            changeMapping(form, id, value, () => {
+                fundus();
+                $('[data-tone="' + tone + '"] select').focus();
+                announce(keyLabel({type:'room', key:tone}) + ' · ' + value + ' gespeichert.');
+            });
+            if (form.isConnected) {
+                if (db.maps[id]) select.value = db.maps[id];
+                else select.selectedIndex = 0;
+                custom.hidden = true;
+            }
+        }
+        select.onchange = () => {
+            custom.hidden = Boolean(select.value);
+            if (select.value) commit(select.value);
+            else { input.value = ''; input.focus(); }
+        };
+        form.onsubmit = e => {
+            e.preventDefault();
+            if (custom.hidden) return;
+            const value = input.value.trim();
+            if (value) commit(value);
+            else { input.focus(); announce('Trage einen Ort ein.'); }
+        };
     });
 }
 function fundus() {
     const entries = Object.entries(db.maps).filter(([k]) => k.startsWith(filterType + ':')).sort(([a], [b]) => a.localeCompare(b, 'de'));
-    const form = fundusForm(filterType);
+    const roomTab = filterType === 'room';
+    const form = roomTab ? '' : fundusForm(filterType);
     const addPanel = form.startsWith('<form') ? '<details id="fundus-add" class="setting"' +
         (!entries.length && filterType !== 'actor' ? ' open' : '') + '><summary>' + names[filterType] +
         ' hinzufügen</summary>' + form + '</details>' : '';
-    write(title('Besetzung', 'Dein Fundus', 'Lege Actors, Sets, Ton-Orte und Requisiten einzeln an. Astra übernimmt sie in deine Filme.') + '<div class="pills chipline">' + Object.entries({ actor: 'Actors', set: 'Sets', room: 'Ton-Orte', prop: 'Requisiten' }).map(([k, v]) => '<button class="chip" data-filter="' + k + '" aria-pressed="' + (k === filterType) + '">' + v + '</button>').join('') + '</div>' + addPanel + fundusCatalog(filterType, entries));
-    bindPhotoField($('#add-mapping'));
+    write(title('Besetzung', 'Dein Fundus', 'Lege Actors, Sets, Ton-Orte und Requisiten einzeln an. Astra übernimmt sie in deine Filme.') + '<div class="pills chipline">' + Object.entries({ actor: 'Actors', set: 'Sets', room: 'Ton-Orte', prop: 'Requisiten' }).map(([k, v]) => '<button class="chip" data-filter="' + k + '" aria-pressed="' + (k === filterType) + '">' + v + '</button>').join('') + '</div>' + addPanel + (roomTab ? toneTiles() : fundusCatalog(filterType, entries)));
+    const addForm = $('#add-mapping');
+    bindPhotoField(addForm, () => db.photoRefs?.[addForm.dataset.editId]);
     on('#add-mapping','submit',addMapping);
-    if (entries.length) {
+    if (filterType === 'prop') {
+        const keyField = $('#addkey'), status = $('#prop-match'), submit = $('#add-mapping button.primary');
+        const nameField = $('#addval');
+        let newName = '';
+        const showMatch = () => {
+            const key = keyField.value.trim();
+            const existing = db.maps['prop:' + key];
+            status.textContent = existing ? 'Bereits im Fundus: ' + key + ' → ' + existing : '';
+            const editId = existing ? 'prop:' + key : '';
+            if (editId !== (addForm.dataset.editId || '')) {
+                if (!addForm.dataset.editId) newName = nameField.value;
+                addForm.dataset.editId = editId;
+                nameField.value = existing || newName;
+                addForm.photoField?.reset();
+            }
+            submit.textContent = existing ? 'Änderung speichern' : 'Requisit speichern';
+            $('#add-error').textContent = '';
+        };
+        keyField.addEventListener('input', showMatch);
+        keyField.addEventListener('compositionend', showMatch);
+        showMatch();
+    }
+    if (roomTab) bindToneTiles();
+    if (!roomTab && entries.length) {
         const edit = document.createElement('form');
         edit.className = 'panel sheet widesheet';
         edit.innerHTML = '<h3>Zuordnung ändern</h3><label>Element<select id="editkey">' + entries.map(([id]) => '<option value="' + attr(id) + '">' + esc(keyLabel({ type: filterType, key: id.slice(id.indexOf(':') + 1) })) + '</option>').join('') + '</select></label><label>Deine Wahl<input id="newval" maxlength="180" required></label>' + photoField(filterType) + '<small>Die Änderung gilt für neue Drehbücher. Gespeicherte Filme behalten ihre Besetzung.</small><div><button class="quiet">Änderung speichern</button></div>';
@@ -581,17 +697,7 @@ function fundus() {
             const id = $('#editkey').value, v = $('#newval').value.trim();
             if (!v)
                 return;
-            const d = db.draft, regenerate = v !== db.maps[id] && d?.stage === 2 && required(d).some(s => s.id === id);
-            if (regenerate && !confirm('Den offenen Szenenentwurf mit der geänderten Besetzung neu erstellen?'))
-                return;
-            commitMapping(edit, id, () => {
-                for (const film of db.films)
-                    if (film.mode !== 'link' && !film.castMap)
-                        film.castMap = Object.fromEntries(required(film).map(r => [r.id, db.maps[r.id]]));
-                db.maps[id] = v;
-                pruneReviewState(db);
-                if (regenerate) d.script = scriptFor(d, db.maps);
-            }, () => { fundus(); announce('Zuordnung geändert.'); });
+            changeMapping(edit, id, v, () => { fundus(); announce('Zuordnung geändert.'); });
         };
     }
     all('[data-slot]').forEach(tile => tile.onclick = () => {

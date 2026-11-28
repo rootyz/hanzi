@@ -19,7 +19,7 @@ Gib anschließend **明** ein. Prüfe **míng** und **hell**. Astra fragt dich n
 
 Wählst du bei einem Wort wie **学校** den Hanzi-Film, werden zwei Szenen vorbereitet und zu einem Drehbuch für das ganze Wort verbunden. Prüfe immer die gewünschte Lesart, etwa háng für 行 in 银行. Die notierten Töne sind Lerntöne in der gewählten Lesart. Bei unbekannten Wörtern kannst du Aussprache, Komponenten und Bedeutungen selbst ergänzen oder über einen verbundenen Astra-Dienst vorschlagen lassen.
 
-Unter **Zeichen vorbereiten → Ton-Ort** kannst du pro Zeichen den Raum wählen. Für den zweiten Ton stehen Küche und Flur zur Wahl, für den dritten Wohnzimmer und Schlafzimmer, für den vierten Badezimmer und Garten. Nach dem Speichern kannst du über **Nächstes Wort hinzufügen** direkt weitermachen.
+Im **Fundus → Ton-Orte** hat jeder Ton ein eigenes Dropdown. Deine Auswahl wird sofort als Standard für neue Filme gespeichert. Über **Eigenen Ort eingeben …** kannst du auch einen persönlichen Raum hinterlegen. Unter **Zeichen vorbereiten → Ton-Ort** kannst du pro Zeichen den Raum wählen. Für den zweiten Ton stehen Küche und Flur zur Wahl, für den dritten Wohnzimmer und Schlafzimmer, für den vierten Badezimmer und Garten. Nach dem Speichern kannst du über **Nächstes Wort hinzufügen** direkt weitermachen.
 
 Der erste Entwurf entsteht lokal mit Szenenvorlagen. Du kannst ihn direkt umschreiben, mit der kopierbaren Regieanweisung in deinem bestehenden ChatGPT-Chat weiterentwickeln oder den optionalen Live-Dienst verwenden.
 
