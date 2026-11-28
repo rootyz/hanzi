@@ -160,6 +160,20 @@ function componentPicker(scene, index) {
         '<label class="chosen-parts">Deine Auswahl<input required data-parts="' + index + '" value="' + attr(parts) + '" aria-describedby="parts-help-' + index + '"></label>' +
         savedPropMenu() + '<details class="custom-parts"><summary>Einzelne Komponenten kombinieren</summary><p id="parts-help-' + index + '" class="hint">Leere die Auswahl und tippe die Teile in der gewünschten Reihenfolge an. Mehrfaches Antippen wiederholt ein Teil. Du kannst auch direkt ins Feld schreiben, etwa 口 + 一.</p><div class="actions">' + pieces + '</div></details><div class="actions"><button type="button" class="quiet" data-undo>Letztes Teil entfernen</button><button type="button" class="quiet" data-clear>Auswahl leeren</button></div></fieldset>';
 }
+function inkFeedback(button) {
+    if (!button.animate || !window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) return;
+    button.querySelector('.ink-bloom')?.remove();
+    const bloom = document.createElement('span');
+    bloom.className = 'ink-bloom';
+    bloom.setAttribute('aria-hidden', 'true');
+    button.append(bloom);
+    const impression = bloom.animate([
+        {transform: 'translate(-50%, -50%) scale(.25)', opacity: .32},
+        {transform: 'translate(-50%, -50%) scale(1.6)', opacity: 0}
+    ], {duration: 360, easing: 'cubic-bezier(.16,.7,.3,1)'});
+    const remove = () => bloom.remove();
+    impression.finished.then(remove, remove);
+}
 function bindComponentPickers(sync) {
     all('[data-picker]').forEach(panel => {
         const input = panel.querySelector('[data-parts]');
@@ -189,7 +203,10 @@ function bindComponentPickers(sync) {
         }
         input.addEventListener('input', highlight);
         choices.forEach(b => b.onclick = () => set(partsOf(b.dataset.split)));
-        panel.querySelectorAll('[data-append]').forEach(b => b.onclick = () => set([...parseComponentInput(input.value), b.dataset.append]));
+        panel.querySelectorAll('[data-append]').forEach(b => b.onclick = () => {
+            set([...parseComponentInput(input.value), b.dataset.append]);
+            inkFeedback(b);
+        });
         panel.querySelector('[data-undo]').onclick = () => set(parseComponentInput(input.value).slice(0, -1));
         panel.querySelector('[data-clear]').onclick = () => set([]);
     });
@@ -494,7 +511,7 @@ function filmPage(f) {
     const link = f.mode === 'link';
     const assembly = link ? linkPieces(f) : '<details class="setting"><summary>Persönliche Besetzung</summary>' + castByScene(f, f.castMap || db.maps) + '</details>';
     const toggle = link ? '<label class="link-check"><input type="checkbox" id="word-review"' + (f.wordReview ? ' checked' : '') + '> Wortbedeutung mit Spaced Repetition üben</label>' : '';
-    write('<a class="back link" href="#archiv">← Zum Archiv</a><section class="widesheet">' + title(link ? 'Living Link' : 'Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p>' + listenControl() + '<div class="actions">' + (link && !f.wordReview ? '' : button('quizfilm', 'Jetzt abfragen →', 'primary')) + button('edit', link ? 'Eselsbrücke bearbeiten' : f.script ? 'Text bearbeiten' : 'Drehbuch ergänzen', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div>' + (link ? assembly + toggle : '') + '<div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div>' + (link ? '' : assembly) + '<form id="next-word" class="panel sheet next-word"><label>Nächstes Wort hinzufügen<input id="next-term" required lang="zh" autocomplete="off" placeholder="Zeichen oder Wort"></label><div><button class="primary">Wort starten →</button></div>' + errBox + '</form></section>');
+    write('<a class="back link" href="#archiv">← Zum Archiv</a><section class="widesheet film-sheet">' + title(link ? 'Living Link' : 'Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p>' + listenControl() + '<div class="actions">' + (link && !f.wordReview ? '' : button('quizfilm', 'Jetzt abfragen →', 'primary')) + button('edit', link ? 'Eselsbrücke bearbeiten' : f.script ? 'Text bearbeiten' : 'Drehbuch ergänzen', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div>' + (link ? assembly + toggle : '') + '<div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div>' + (link ? '' : assembly) + '<form id="next-word" class="panel sheet next-word"><label>Nächstes Wort hinzufügen<input id="next-term" required lang="zh" autocomplete="off" placeholder="Zeichen oder Wort"></label><div><button class="primary">Wort starten →</button></div>' + errBox + '</form></section>');
     bindListen(f);
     on('#word-review', 'change', e => {
         f.wordReview = e.target.checked;
@@ -750,7 +767,7 @@ function quizPage() {
         write('<section class="panel qcard">' + title('Abfrage beendet', 'Alles erinnert.', quiz.correct + ' Fragen beantwortet · ' + quiz.retries + ' zusätzliche Wiederholungen.') + '<div class="actions"><a class="button primary" href="#abfrage">Zur Abfrage</a><a class="button" href="#dashboard">Lernstand ansehen</a><a class="button" href="#studio">Ins Studio</a></div></section>');
         return;
     }
-    write('<div class="qcard"><a href="#abfrage" class="link back">← Abfrage verlassen</a><section class="panel"><div class="step">Abfrage · ' + quiz.correct + ' von ' + quiz.total + ' sicher</div><div class="bigfocus" lang="zh">' + esc(q.cue) + '</div><p class="hint">' + (q.source?.mode === 'link' ? 'Living Link' : q.source ? 'Besetzung für ' + esc(q.source.term) + (quiz.revealed ? ' · ' + esc(q.source.meaning) : '') : 'Dein Fundus') + '</p>' + '<h2 class="challenge">' + esc(q.q) + '</h2><form id="recall" class="sheet"><label>Deine Erinnerung <span class="hint">(laut sagen oder notieren)</span><textarea id="answer" rows="2" ' + (quiz.revealed ? 'readonly' : '') + '></textarea></label>' + (quiz.revealed ? '<div class="sample"><small>Deine gespeicherte Antwort</small><p class="break" style="white-space:pre-wrap">' + esc(q.a) + '</p></div>' + (q.source ? listenControl() : '') + '<div class="actions">' + button('retry', 'Noch einmal', 'quiet') + button('correct', 'Erinnert ✓', 'primary') + '</div>' : '<div><button class="primary">Antwort aufdecken</button></div>') + '</form></section></div>');
+    write('<div class="qcard"><a href="#abfrage" class="link back">← Abfrage verlassen</a><section class="panel"><div class="step">Abfrage · ' + quiz.correct + ' von ' + quiz.total + ' sicher</div><div class="bigfocus" lang="zh">' + esc(q.cue) + '</div><p class="hint">' + (q.source?.mode === 'link' ? 'Living Link' : q.source ? 'Besetzung für ' + esc(q.source.term) + (quiz.revealed ? ' · ' + esc(q.source.meaning) : '') : 'Dein Fundus') + '</p>' + '<h2 class="challenge">' + esc(q.q) + '</h2><form id="recall" class="sheet"><label>Deine Erinnerung <span class="hint">(laut sagen oder notieren)</span><textarea id="answer" rows="2" ' + (quiz.revealed ? 'readonly' : '') + '></textarea></label>' + (quiz.revealed ? '<div class="sample revealed-answer"><span class="answer-seal" aria-hidden="true" lang="zh">印</span><small>Deine gespeicherte Antwort</small><p class="break" style="white-space:pre-wrap">' + esc(q.a) + '</p></div>' + (q.source ? listenControl() : '') + '<div class="actions">' + button('retry', 'Noch einmal', 'quiet') + button('correct', 'Erinnert ✓', 'primary') + '</div>' : '<div><button class="primary">Antwort aufdecken</button></div>') + '</form></section></div>');
     if (quiz.revealed && q.source) bindListen(q.source);
     $('#answer').value = quiz.answer;
     on('#answer', 'input', e => quiz.answer = e.target.value);
