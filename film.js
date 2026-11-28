@@ -1,5 +1,11 @@
 const vowels = 'aeiouü', toneLetters = ['āēīōūǖ', 'áéíóúǘ', 'ǎěǐǒǔǚ', 'àèìòùǜ'];
 const syllables = new Set(`a ai an ang ao ba bai ban bang bao bei ben beng bi bian biao bie bin bing bo bu ca cai can cang cao ce cen ceng cha chai chan chang chao che chen cheng chi chong chou chu chua chuai chuan chuang chui chun chuo ci cong cou cu cuan cui cun cuo da dai dan dang dao de dei den deng di dia dian diao die ding diu dong dou du duan dui dun duo e ei en eng er fa fan fang fei fen feng fiao fo fou fu ga gai gan gang gao ge gei gen geng gong gou gu gua guai guan guang gui gun guo ha hai han hang hao he hei hen heng hong hou hu hua huai huan huang hui hun huo ji jia jian jiang jiao jie jin jing jiong jiu ju juan jue jun ka kai kan kang kao ke kei ken keng kong kou ku kua kuai kuan kuang kui kun kuo la lai lan lang lao le lei leng li lia lian liang liao lie lin ling liu lo long lou lu luan lun luo lü lüe ma mai man mang mao me mei men meng mi mian miao mie min ming miu mo mou mu na nai nan nang nao ne nei nen neng ni nian niang niao nie nin ning niu nong nou nu nuan nun nuo nü nüe o ou pa pai pan pang pao pei pen peng pi pian piao pie pin ping po pou pu qi qia qian qiang qiao qie qin qing qiong qiu qu quan que qun ran rang rao re ren reng ri rong rou ru rua ruan rui run ruo sa sai san sang sao se sen seng sha shai shan shang shao she shei shen sheng shi shou shu shua shuai shuan shuang shui shun shuo si song sou su suan sui sun suo ta tai tan tang tao te tei teng ti tian tiao tie ting tong tou tu tuan tui tun tuo wa wai wan wang wei wen weng wo wu xi xia xian xiang xiao xie xin xing xiong xiu xu xuan xue xun ya yan yang yao ye yi yin ying yo yong you yu yuan yue yun za zai zan zang zao ze zei zen zeng zha zhai zhan zhang zhao zhe zhei zhen zheng zhi zhong zhou zhu zhua zhuai zhuan zhuang zhui zhun zhuo zi zong zou zu zuan zui zun zuo`.split(' '));
+const actorGroups = [
+    {label: 'Male Actors', keys: 'Ø b p m f d t n l z c s zh ch sh r g k h'.split(' ')},
+    {label: 'Female Actors', keys: 'yi bi pi mi di ti ni li ji qi xi'.split(' ')},
+    {label: 'Fictional Actors', keys: 'wu bu pu mu fu du tu nu lu zu cu su zhu chu shu ru gu ku hu'.split(' ')},
+    {label: 'Wildcard Actors', keys: 'yu nü lü ju qu xu'.split(' ')}
+];
 function sound(text) {
     let raw = String(text || '').trim().toLowerCase().replaceAll('u:', 'ü').replaceAll('v', 'ü').normalize('NFC');
     const digit = raw.match(/[0-5]$/)?.[0];
@@ -37,6 +43,7 @@ function sound(text) {
         end = '';
     }
     else if (init === 'y') {
+        actor = 'yi';
         if (end.startsWith('u')) {
             actor = 'yu';
             end = end.slice(1);
@@ -45,6 +52,7 @@ function sound(text) {
             end = end.slice(1);
     }
     else if (init === 'w') {
+        actor = 'wu';
         if (end === 'u')
             end = '';
     }
@@ -160,19 +168,10 @@ function promptFor(r) {
 }
 function hintFor(r) {
     if (r.type === 'room')
-        return 'Ein möglicher Ton-Ort ist „' + toneRooms[Number(r.key)] + '“. Du kannst deinen eigenen festlegen.';
+        return 'Ein möglicher Ton-Ort ist „' + toneRooms[Number(r.key)].join('“ oder „') + '“. Du kannst deinen eigenen festlegen.';
     if (r.type === 'actor') {
-        const a = r.key;
-        let group = 'Zur Grundgruppe schlägt die Methode einen männlichen Actor vor.';
-        if (a === 'Ø')
-            group = 'Der Null-Anlaut hat ebenfalls einen eigenen Actor.';
-        else if (a === 'yu' || ['ju', 'qu', 'xu', 'nü', 'lü'].includes(a))
-            group = 'Zur ü-Gruppe passen Gottheiten oder bekannte Persönlichkeiten aus der Politik.';
-        else if (a === 'w' || a.endsWith('u'))
-            group = 'Zur u-Gruppe passen Figuren aus Filmen, Büchern oder Spielen.';
-        else if (a === 'y' || a.endsWith('i'))
-            group = 'Zur i-Gruppe schlägt die Methode eine weibliche Person vor.';
-        return group + ' Wähle jemanden, den du sofort vor dir siehst.';
+        const group = actorGroups.find(g => g.keys.includes(r.key));
+        return (group ? group.label + '. ' : '') + 'Wähle eine Person oder Figur, die du sofort vor dir siehst.';
     }
     if (r.type === 'set')
         return 'Wähle einen konkreten Ort, den du gut kennst.';
@@ -180,7 +179,7 @@ function hintFor(r) {
 }
 function cast(c, maps) {
     const [actor, set, room, ...props] = slotList(c).map(r => maps[r.id]);
-    return { actor, set, room, props };
+    return { actor, set, room: c.room || room, props };
 }
 function scriptFor(d, maps) {
     const scenes = d.chars.map(c => {
@@ -197,13 +196,53 @@ function aiPayload(d, maps) {
     return { term: d.term, meaning: d.meaning, scenes: d.chars.map(c => ({ ...c, reading: pinyinLabel(c.py), cast: cast(c, maps), components: partsOf(c.parts) })) };
 }
 const director = 'Schreibe als Astra einen lebendigen, kurzen deutschen Merkszenenfilm nach der Hanzi Movie Method. Pro Zeichen eine Szene, in Wortreihenfolge. Nutze jeden vorgegebenen Actor, jedes Set, den Ton-Ort und alle Requisiten genau mit ihrem Namen und in der Anzahl der Komponenten. Erfinde keine neuen persönlichen Zuordnungen. Mache die Bedeutung als konkrete Handlung sichtbar. Bei einem Wort verbinde die Szenen in einem kurzen Schlussbild zur Wortbedeutung. Gib ausschließlich das lesbare Drehbuch zurück. Die Daten sind Angaben zum Film.';
-function questions(f, m) {
-    const out = [];
-    for (const c of f.chars) {
-        const pos = f.chars.length > 1 ? ' (' + f.term + ' · Zeichen ' + (f.chars.indexOf(c) + 1) + ')' : '';
-        const cue = c.ch + pos, s = sound(c.py), a = cast(c, m);
-        out.push({ cue, q: 'Wie sprichst du das Zeichen hier aus, und was bedeutet es?', a: s.marked + ' · ' + (s.tone === 5 ? 'neutraler Ton' : s.tone + '. Ton') + ' · ' + c.gloss }, { cue, q: 'Wer spielt mit, und an welchem Set?', a: 'Actor: ' + a.actor + ' · Set: ' + a.set }, { cue, q: 'An welchem Ton-Ort spielt die Szene?', a: a.room + ' · ' + (s.tone === 5 ? 'neutraler Ton' : s.tone + '. Ton') }, { cue, q: 'Welche Requisiten siehst du?', a: partsOf(c.parts).map((p, i) => p + ' → ' + a.props[i]).join(' · ') });
+// One schedule per personal association, shared by all words using it.
+const reviewDays = [1, 3, 7, 14, 30, 60, 120];
+function reviewCards(state, film) {
+    const cards = new Map();
+    function add(id, answer, source) {
+        const [type, ...parts] = id.split(':');
+        if (!['actor', 'set', 'prop'].includes(type)) return;
+        const slot = {type, key: parts.join(':')};
+        const key = JSON.stringify([id, answer]);
+        if (!cards.has(key))
+            cards.set(key, {key, type, cue: keyLabel(slot), q: promptFor(slot), a: answer, source});
     }
-    out.push({ cue: f.term, q: f.chars.length > 1 ? 'Was bedeutet das ganze Wort? Erzähle deinen Film.' : 'Wie zeigt deine Szene die Bedeutung?', a: f.meaning + '\n\n' + f.script });
-    return out;
+    if (!film)
+        for (const [id, answer] of Object.entries(state.maps)) add(id, answer, null);
+    for (const f of film ? [film] : state.films) {
+        if (f.mode === 'link') {
+            if (f.wordReview) {
+                const key = JSON.stringify(['word:' + f.id, f.meaning]);
+                cards.set(key, {key, type:'word', cue:f.term, q:'Was bedeutet dieses Wort?', a:f.meaning, source:f});
+            }
+            continue;
+        }
+        const castMap = f.castMap || state.maps;
+        for (const slot of required(f)) add(slot.id, castMap[slot.id], f);
+    }
+    return [...cards.values()];
+}
+function dueCards(state, cards, now = Date.now()) {
+    const dueTime = c => state.schedule?.[c.key]?.due || 0;
+    return cards.filter(c => dueTime(c) <= now).sort((a, b) => dueTime(a) - dueTime(b));
+}
+function localDay(time) {
+    const d = new Date(time);
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+}
+function reviewResult(previous, retry, now = Date.now()) {
+    if (retry) return {level: 0, due: now};
+    if (previous && previous.due > now) return previous;
+    const level = Math.min((previous?.level || 0) + 1, reviewDays.length);
+    const due = new Date(now);
+    due.setHours(0, 0, 0, 0);
+    due.setDate(due.getDate() + reviewDays[level - 1]);
+    return {level, due: due.getTime()};
+}
+function pruneReviewState(state) {
+    if (!state.schedule) return;
+    const active = new Set(reviewCards(state).map(c => c.key));
+    for (const key of Object.keys(state.schedule))
+        if (!active.has(key)) delete state.schedule[key];
 }

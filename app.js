@@ -3,12 +3,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const attr = esc, textInput = (label, field, val, more = '') => '<label>' + label + '<input ' + field + ' value="' + attr(val) + '" ' + more + '></label>';
 const errBox = '<p id="error" class="error" role="alert"></p>';
 const storeKey = 'hanzi-studio-v1:' + location.pathname.replace(/[^/]*$/, '');
-const fresh = () => ({ version: 1, maps: {}, films: [], draft: null });
+const fresh = () => ({ version: 1, maps: {}, films: [], draft: null, schedule: {} });
 let db = fresh(), loadIssue = '', quiz = null, filterType = 'actor', timer, connectedURL = '', pass = '', offlineReady = false;
 try {
     const saved = localStorage.getItem(storeKey);
     if (saved) {
-        const parsed = JSON.parse(saved);
+        const parsed = upgradeActorKeys(JSON.parse(saved));
         if (!validBackup(parsed))
             throw Error('Ungültiger Lernstand');
         db = parsed;
@@ -73,7 +73,7 @@ function emptyState(heading, message) {
     return '<div class="empty"><span class="sym" aria-hidden="true">映</span><div><strong>' + heading + '</strong><p>' + message + '</p></div></div>';
 }
 function studio() {
-    write('<section class="hero"><div><div class="kicker">Mit Astra im Filmstudio</div><h1>Dein nächster<br><em>Hanzi-Film.</em></h1><p class="lead muted">Welches Zeichen oder Wort möchtest du dir merken?</p><form id="start" class="entry"><input id="term" aria-label="Chinesisches Zeichen oder Wort" lang="zh" placeholder="z. B. 学校" required autocomplete="off"><button class="primary">Film starten&nbsp; →</button></form>' + errBox + '<div class="chips"><small>Ausprobieren</small>' + ['日', '明', '林', '好', '学校'].map(c => '<button data-term="' + c + '" class="chip" lang="zh">' + c + '</button>').join('') + '</div>' + (db.draft ? '<a class="button quiet resume" href="#entwurf">Entwurf für ' + esc(db.draft.term) + ' fortsetzen →</a>' : '') + '</div><button class="poster" data-term="明" aria-label="Film für 明, hell, starten"><img src="./poster.jpg" alt=""><span class="frame"></span><span class="tagline">ZEICHEN IM FOKUS</span><span class="corner">日 + 月</span><span class="glyph" lang="zh">明</span><span class="cap"><span><b>míng</b><small>hell · Sonne und Mond</small></span><span class="round">↗</span></span></button></section><section class="shelf"><div class="sectionhead"><h2>Deine Drehbücher</h2><a class="link" href="#archiv">Alle ansehen →</a></div>' + (db.films.length ? movieCards(db.films.slice(0, 3)) : emptyState('Dein erstes Drehbuch beginnt mit einem Zeichen.', 'Hier findest du später deine Filme zum Lesen und Abfragen.')) + '</section>');
+    write('<section class="hero"><div><div class="kicker">Mit Astra im Filmstudio</div><h1>Dein nächster<br><em>Hanzi-Film.</em></h1><p class="lead muted">Welches Zeichen oder Wort möchtest du dir merken?</p><form id="start" class="entry"><input id="term" aria-label="Chinesisches Zeichen oder Wort" lang="zh" placeholder="z. B. 学校" required autocomplete="off"><button class="primary">Film starten&nbsp; →</button></form>' + errBox + '<div class="chips"><small>Ausprobieren</small>' + ['日', '明', '林', '好', '学校'].map(c => '<button data-term="' + c + '" class="chip" lang="zh">' + c + '</button>').join('') + '</div>' + (db.draft ? '<a class="button quiet resume" href="#entwurf">Entwurf für ' + esc(db.draft.term) + ' fortsetzen →</a>' : '') + '</div><button class="poster" data-term="明" aria-label="Film für 明, hell, starten"><img src="./poster.jpg" alt=""><span class="frame"></span><span class="tagline">ZEICHEN IM FOKUS</span><span class="corner">日 + 月</span><span class="glyph" lang="zh">明</span><span class="cap"><span><b>míng</b><small>hell · Sonne und Mond</small></span><span class="round">↗</span></span></button></section><section class="shelf"><div class="sectionhead"><h2>Wörter und Drehbücher</h2><a class="link" href="#archiv">Alle ansehen →</a></div>' + (db.films.length ? movieCards(db.films.slice(0, 3)) : emptyState('Dein Archiv ist noch leer.', 'Hier erscheinen deine gespeicherten Wörter und Filme.')) + '</section>');
     on('#start', 'submit', e => {
         e.preventDefault();
         startTerm($('#term').value);
@@ -94,16 +94,23 @@ function startTerm(raw) {
         return;
     db.draft = termDraft(term, lexCharacters, lexWords);
     for (const scene of db.draft.chars) scene.parts = previousParts(scene.ch) || scene.parts;
+    if (db.draft.chars.length > 1) {
+        db.draft.mode = 'link';
+        for (const c of db.draft.chars) {
+            const saved = singleCharacter(c);
+            c.gloss = saved?.chars[0].gloss || db.maps['prop:' + c.ch] || c.gloss;
+        }
+    }
     save();
     go('entwurf');
 }
 function archive() {
-    write(title('Archiv', 'Deine Drehbücher', db.films.length + ' gespeicherte ' + (db.films.length === 1 ? 'Produktion' : 'Produktionen')) + (db.films.length ? '<input id="search" class="library-controls" aria-label="Drehbücher durchsuchen" placeholder="Zeichen, Pinyin oder Bedeutung suchen"><div id="results"></div>' : emptyState('Dein Archiv ist noch leer.', 'Starte einen Film und speichere dein erstes Drehbuch.') + '<div class="actions"><a href="#studio" class="button primary">Zum Studio</a></div>'));
+    write(title('Archiv', 'Wörter und Drehbücher', db.films.length + (db.films.length === 1 ? ' Eintrag' : ' Einträge')) + (db.films.length ? '<input id="search" class="library-controls" aria-label="Wörter und Drehbücher durchsuchen" placeholder="Zeichen, Pinyin oder Bedeutung suchen"><div id="results"></div>' : emptyState('Dein Archiv ist noch leer.', 'Gib im Studio ein Zeichen oder Wort ein.') + '<div class="actions"><a href="#studio" class="button primary">Zum Studio</a></div>'));
     if (db.films.length) {
         function listing() {
             const q = $('#search').value.trim().toLowerCase(), norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
             const found = db.films.filter(f => norm([f.term, f.meaning, ...f.chars.map(c => pinyinLabel(c.py))].join(' ')).includes(norm(q)));
-            $('#results').innerHTML = found.length ? movieCards(found) : '<p>Kein passendes Drehbuch gefunden.</p>';
+            $('#results').innerHTML = found.length ? movieCards(found) : '<p>Kein passender Eintrag gefunden.</p>';
         }
         on('#search', 'input', listing);
         listing();
@@ -118,6 +125,7 @@ function frame(d, body) {
 }
 function previousParts(ch) {
     for (const film of db.films) {
+        if (film.mode === 'link') continue;
         const scene = film.chars.find(c => c.ch === ch);
         if (scene) return scene.parts;
     }
@@ -159,21 +167,97 @@ function bindComponentPickers(sync) {
         panel.querySelector('[data-clear]').onclick = () => set([]);
     });
 }
+function roomField(c, index) {
+    const tone = sound(c.py)?.tone;
+    if (!tone) return '';
+    const saved = db.maps['room:' + tone];
+    const choices = [...new Set([...(toneRooms[tone] || []), c.room].filter(Boolean))];
+    return '<label>Ton-Ort für ' + esc(c.ch) + ' · ' + keyLabel({type: 'room', key: String(tone)}) +
+        '<select data-room="' + index + '"><option value="">' +
+        (saved ? 'Fundus · ' + esc(saved) : 'Bei der Besetzung festlegen') + '</option>' +
+        choices.map(name => '<option value="' + attr(name) + '"' + (c.room === name ? ' selected' : '') + '>' + esc(name) + '</option>').join('') + '</select></label>';
+}
+function singleCharacter(c) {
+    const reading = sound(c.py)?.numeric;
+    return db.films.find(f => f.term === c.ch && reading && sound(f.chars[0].py)?.numeric === reading);
+}
+function methodButton(d) {
+    if (d.chars.length < 2) return '';
+    return button('switch-method', d.mode === 'link' ? 'Als Hanzi-Film mit Besetzung anlegen' : 'Als Living Link aus ganzen Zeichen anlegen', 'quiet');
+}
+function bindMethodSwitch(d) {
+    on('#switch-method', 'click', () => {
+        if (d.mode === 'link') delete d.mode;
+        else d.mode = 'link';
+        save();
+        render();
+    });
+}
+function linkEditor(d) {
+    const tiles = d.chars.map((c, i) => '<div class="link-piece"><span lang="zh">' + esc(c.ch) + '</span>' +
+        textInput('Pinyin im Wort', 'data-reading="' + i + '"', c.py, 'required') +
+        textInput('Mein Schlüsselwort', 'data-keyword="' + i + '"', c.gloss) + '</div>').join('');
+    write('<section class="widesheet">' + title('Living Link', esc(d.term), 'Verbinde die ganzen Zeichen in ihrer Wortreihenfolge.') +
+        '<form id="link-form" class="sheet">' + textInput('Bedeutung des ganzen Wortes', 'id="link-meaning"', d.meaning, 'required') +
+        '<div class="link-pieces">' + tiles + '</div><label>Meine Eselsbrücke (optional)<textarea id="link-note" rows="3"></textarea></label>' +
+        '<label class="link-check"><input id="link-review" type="checkbox"' + (d.wordReview ? ' checked' : '') +
+        '> Wortbedeutung mit Spaced Repetition üben</label>' + errBox +
+        '<div class="actions"><button class="primary">Wort speichern</button>' + methodButton(d) + '</div></form></section>');
+    $('#link-note').value = d.linkNote || '';
+    const sync = () => {
+        d.meaning = $('#link-meaning').value.trim();
+        d.linkNote = $('#link-note').value;
+        d.wordReview = $('#link-review').checked === true;
+        d.chars.forEach((c, i) => {
+            c.py = $('[data-reading="' + i + '"]').value.trim();
+            c.gloss = $('[data-keyword="' + i + '"]').value.trim();
+        });
+    };
+    on('#link-form', 'input', () => { sync(); save(); });
+    on('#link-form', 'submit', e => {
+        e.preventDefault();
+        sync();
+        if (!d.meaning || !d.chars.every(c => sound(c.py))) {
+            error('Ergänze die Wortbedeutung und eine gültige Pinyin-Silbe für jedes Zeichen.');
+            return;
+        }
+        const chars = d.chars.map(c => ({ch: c.ch, py: sound(c.py).marked, gloss: c.gloss}));
+        storeWord(d, {mode:'link', chars, script:d.linkNote.trim(), wordReview:d.wordReview});
+    });
+    bindMethodSwitch(d);
+}
+function linkPieces(f) {
+    return '<div class="link-pieces">' + f.chars.map(c => {
+        const saved = singleCharacter(c);
+        const body = '<span lang="zh">' + esc(c.ch) + '</span><small>' + esc(pinyinLabel(c.py)) + '</small><b>' + esc(c.gloss) + '</b>';
+        return saved ? '<a class="link-piece" href="#film/' + attr(saved.id) + '">' + body + '</a>' : '<div class="link-piece">' + body + '</div>';
+    }).join('') + '</div>';
+}
 function editor(d) {
     const choices = options(d.term, lexWords);
     const select = choices.length > 1 ? '<label>Wörterbuch-Lesart<select id="variant">' + choices.map(([p, g], i) => '<option value="' + i + '" ' + (i === d.variant ? 'selected' : '') + '>' + esc(pinyinLabel(p) + ' · ' + g) + '</option>').join('') + '</select></label>' : '';
     const sub = d.knownWord ? 'Prüfe die Aussprache im Wort und wähle ein kurzes Schlüsselwort für deinen Film.' : 'Prüfe die Lesart im Zusammenhang. Ergänze fehlende Angaben für deinen Film.';
-    const rows = d.chars.map((c, i) => '<div class="entryrow sheet"><div class="hgroup"><span class="han" lang="zh">' + esc(c.ch) + '</span><span class="hint">Zeichen ' + (i + 1) + ' von ' + d.chars.length + '</span></div><div class="fields">' + textInput('Pinyin', 'data-py="' + i + '"', c.py, 'required placeholder="z. B. míng oder ming2"') + textInput('Schlüsselwort des Zeichens', 'data-gloss="' + i + '"', c.gloss, 'required') + '</div>' + componentPicker(c, i) + '</div>').join('');
-    frame(d, '<div class="step">Schritt 1 von 3</div><h2>Zeichen vorbereiten</h2><p class="muted">' + sub + '</p><form id="prepare" class="sheet">' + select + (d.chars.length > 1 ? textInput('Bedeutung des ganzen Wortes', 'id="meaning"', d.meaning, 'required') : '') + rows + '<small id="props-help">Pinyin ohne Tonzeichen oder Ziffer steht für den neutralen Ton. Einige Lexikonhinweise sind auf Englisch.</small>' + errBox + '<div class="actions"><button class="primary">Weiter zur Besetzung →</button></div></form>');
+    const rows = d.chars.map((c, i) => '<div class="entryrow sheet"><div class="hgroup"><span class="han" lang="zh">' + esc(c.ch) + '</span><span class="hint">Zeichen ' + (i + 1) + ' von ' + d.chars.length + '</span></div><div class="fields">' + textInput('Pinyin', 'data-py="' + i + '"', c.py, 'required placeholder="z. B. míng oder ming2"') + textInput('Schlüsselwort des Zeichens', 'data-gloss="' + i + '"', c.gloss, 'required') + '</div><div data-room-field="' + i + '">' + roomField(c, i) + '</div>' + componentPicker(c, i) + '</div>').join('');
+    frame(d, '<div class="step">Schritt 1 von 3</div><h2>Zeichen vorbereiten</h2><p class="muted">' + sub + '</p>' + methodButton(d) + '<form id="prepare" class="sheet">' + select + (d.chars.length > 1 ? textInput('Bedeutung des ganzen Wortes', 'id="meaning"', d.meaning, 'required') : '') + rows + '<small id="props-help">Pinyin ohne Tonzeichen oder Ziffer steht für den neutralen Ton. Einige Lexikonhinweise sind auf Englisch.</small>' + errBox + '<div class="actions"><button class="primary">Weiter zur Besetzung →</button></div></form>');
     const sync = () => {
         d.chars.forEach((c, i) => {
+            const oldTone = sound(c.py)?.tone;
             c.py = $('[data-py="' + i + '"]').value.trim();
+            if (oldTone !== sound(c.py)?.tone) {
+                delete c.room;
+                $('[data-room-field="' + i + '"]').innerHTML = roomField(c, i);
+            } else {
+                const room = $('[data-room="' + i + '"]')?.value;
+                if (room) c.room = room;
+                else delete c.room;
+            }
             c.gloss = $('[data-gloss="' + i + '"]').value.trim();
             c.parts = parseComponentInput($('[data-parts="' + i + '"]').value).join(' ');
         });
         d.meaning = d.chars.length === 1 ? d.chars[0].gloss : $('#meaning').value.trim();
         save();
     };
+    bindMethodSwitch(d);
     bindComponentPickers(sync);
     on('#prepare', 'input', e => {
         if (e.target.id !== 'variant')
@@ -228,18 +312,22 @@ function editor(d) {
             error('Prüfe bei ' + (d.chars[invalid]?.ch || d.term) + ' die Pinyin-Silbe, Bedeutung und Komponenten. Nutze z. B. xue2 oder xué.');
             return;
         }
-        d.chars.forEach(c => c.py = sound(c.py).marked);
+        for (const c of d.chars) {
+            const reading = sound(c.py);
+            c.py = reading.marked;
+            if (c.room) db.maps['room:' + reading.tone] ||= c.room;
+        }
         d.stage = 1;
         d.script = '';
         save();
         render();
     });
 }
-function mapGrid(list, maps) {
-    return '<div class="castlist">' + list.map(r => '<div>' + mappingPhoto(r.id, maps) + '<small>' + names[r.type] + ' · ' + esc(keyLabel(r)) + '</small><b>' + esc(maps[r.id] || 'offen') + '</b></div>').join('') + '</div>';
+function mapGrid(list, maps, room) {
+    return '<div class="castlist">' + list.map(r => '<div>' + mappingPhoto(r.id, maps) + '<small>' + names[r.type] + ' · ' + esc(keyLabel(r)) + '</small><b>' + esc((r.type === 'room' && room) || maps[r.id] || 'offen') + '</b></div>').join('') + '</div>';
 }
 function castByScene(d, maps) {
-    return d.chars.map(c => '<div class="group"><strong>' + esc(c.ch) + ' · ' + esc(pinyinLabel(c.py)) + ' · ' + esc(c.gloss) + '</strong>' + mapGrid(slotList(c), maps) + '</div>').join('');
+    return d.chars.map(c => '<div class="group"><strong>' + esc(c.ch) + ' · ' + esc(pinyinLabel(c.py)) + ' · ' + esc(c.gloss) + '</strong>' + mapGrid(slotList(c), maps, c.room) + '</div>').join('');
 }
 function casting(d) {
     const slots = required(d), known = slots.filter(x => db.maps[x.id]), r = slots.find(x => !db.maps[x.id]);
@@ -281,7 +369,7 @@ function promptBlock() {
 }
 function scriptEditor(d) {
     const linked = Boolean(connectedURL && pass);
-    frame(d, '<div class="step">Schritt 3 von 3</div><h2>Dein Drehbuch</h2><p class="muted">Alle Rollen sind besetzt. Passe den lokalen Szenenentwurf an, bis du den Film vor dir siehst.</p><details class="setting"><summary>Besetzung ansehen</summary>' + castByScene(d, db.maps) + '</details><form class="sheet" id="finish"><label>Film für ' + esc(d.term) + '<textarea id="script" rows="' + Math.min(16, 5 + d.chars.length * 3) + '" required></textarea></label>' + errBox + '<div class="actions"><button class="primary">Drehbuch speichern</button>' + button('editdata', 'Lesart bearbeiten', 'quiet') + '</div></form><div class="actions">' + (linked ? button('generate', 'Mit Astra neu schreiben ✦', 'quiet') : '<a class="button quiet" href="#optionen">Live-Astra verbinden</a>') + '</div>' + promptBlock());
+    frame(d, '<div class="step">Schritt 3 von 3</div><h2>Dein Drehbuch</h2><p class="muted">Alle Rollen sind besetzt. Du kannst den Film als Merkhilfe behalten, umschreiben oder das Textfeld leer lassen.</p><details class="setting"><summary>Besetzung ansehen</summary>' + castByScene(d, db.maps) + '</details><form class="sheet" id="finish"><label>Optionales Drehbuch für ' + esc(d.term) + '<textarea id="script" rows="' + Math.min(16, 5 + d.chars.length * 3) + '"></textarea></label>' + errBox + '<div class="actions"><button class="primary">Wort speichern</button>' + button('editdata', 'Lesart bearbeiten', 'quiet') + '</div></form><div class="actions">' + (linked ? button('generate', 'Mit Astra neu schreiben ✦', 'quiet') : '<a class="button quiet" href="#optionen">Live-Astra verbinden</a>') + '</div>' + promptBlock());
     $('#script').value = d.script;
     const payload = aiPayload(d, db.maps);
     $('#chatprompt').value = director + '\n\n' + JSON.stringify(payload, null, 2);
@@ -337,35 +425,37 @@ function scriptEditor(d) {
     on('#finish', 'submit', e => {
         e.preventDefault();
         const script = $('#script').value.trim();
-        if (!script) {
-            error('Dein Drehbuch braucht einen Szenentext.');
-            return;
-        }
-        const id = globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
-        const film = { id, term: d.term, meaning: d.meaning, chars: d.chars.map(c => ({ ...c })), script, castMap: Object.fromEntries(required(d).map(r => [r.id, db.maps[r.id]])), created: Date.now(), reviews: 0 };
-        db.films.unshift(film);
-        db.draft = null;
-        const ok = save();
-        go('film/' + id);
-        if (ok)
-            announce('Drehbuch gespeichert.');
+        storeWord(d, {chars: d.chars.map(c => ({ ...c })), script, castMap: Object.fromEntries(required(d).map(r => [r.id, db.maps[r.id]]))});
     });
+}
+function storeWord(d, details) {
+    const id = globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+    db.films.unshift({id, term:d.term, meaning:d.meaning, ...details, created:Date.now(), reviews:0});
+    db.draft = null;
+    if (!save()) {
+        db.films.shift();
+        db.draft = d;
+        return;
+    }
+    go('film/' + id);
+    announce('Wort gespeichert.');
 }
 function deleteFilm(film) {
     const reading = film.chars.map(c => pinyinLabel(c.py)).join(' ');
     if (!confirm('„' + film.term + '“ (' + reading + ' · ' + film.meaning + ') mit diesem Drehbuch und seinem Abfragestand löschen?')) return;
     try {
         const stored = localStorage.getItem(storeKey);
-        const current = stored ? JSON.parse(stored) : fresh();
+        const current = upgradeActorKeys(stored ? JSON.parse(stored) : fresh());
         if (!validBackup(current)) throw Error();
         current.films = current.films.filter(item => item.id !== film.id);
+        pruneReviewState(current);
         localStorage.setItem(storeKey, JSON.stringify(current));
         db = current;
     } catch {
         announce('Das Wort konnte nicht aus dem Browserspeicher gelöscht werden.');
         return;
     }
-    if (quiz?.films.includes(film.id)) quiz = null;
+    quiz = null;
     go('archiv');
     announce('„' + film.term + '“ gelöscht.');
 }
@@ -374,22 +464,30 @@ function filmPage(f) {
         go('archiv');
         return;
     }
-    write('<a class="back link" href="#archiv">← Alle Drehbücher</a><section class="widesheet">' + title('Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p>' + listenControl() + '<div class="actions">' + button('quizfilm', 'Jetzt abfragen →', 'primary') + button('edit', 'Text bearbeiten', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div><div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div><details class="setting"><summary>Persönliche Besetzung</summary>' + castByScene(f, f.castMap || db.maps) + '</details></section>');
+    const link = f.mode === 'link';
+    const assembly = link ? linkPieces(f) : '<details class="setting"><summary>Persönliche Besetzung</summary>' + castByScene(f, f.castMap || db.maps) + '</details>';
+    const toggle = link ? '<label class="link-check"><input type="checkbox" id="word-review"' + (f.wordReview ? ' checked' : '') + '> Wortbedeutung mit Spaced Repetition üben</label>' : '';
+    write('<a class="back link" href="#archiv">← Zum Archiv</a><section class="widesheet">' + title(link ? 'Living Link' : 'Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p>' + listenControl() + '<div class="actions">' + (link && !f.wordReview ? '' : button('quizfilm', 'Jetzt abfragen →', 'primary')) + button('edit', link ? 'Eselsbrücke bearbeiten' : f.script ? 'Text bearbeiten' : 'Drehbuch ergänzen', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div>' + (link ? assembly + toggle : '') + '<div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div>' + (link ? '' : assembly) + '<form id="next-word" class="panel sheet next-word"><label>Nächstes Wort hinzufügen<input id="next-term" required lang="zh" autocomplete="off" placeholder="Zeichen oder Wort"></label><div><button class="primary">Wort starten →</button></div>' + errBox + '</form></section>');
     bindListen(f);
-    on('#quizfilm', 'click', () => beginQuiz([f]));
+    on('#word-review', 'change', e => {
+        f.wordReview = e.target.checked;
+        save();
+        render();
+    });
+    on('#next-word', 'submit', e => {
+        e.preventDefault();
+        startTerm($('#next-term').value);
+    });
+    on('#quizfilm', 'click', () => beginQuiz(reviewCards(db, f)));
     on('#delete-film', 'click', () => deleteFilm(f));
     on('#edit', 'click', () => {
         $('#story').hidden = true;
         $('#edit').disabled = true;
-        $('#editarea').innerHTML = '<label>Drehbuch bearbeiten<textarea id="revise" rows="10"></textarea></label><div class="actions">' + button('commit', 'Änderung speichern', 'primary') + button('cancel', 'Abbrechen', 'quiet') + '</div>' + errBox;
+        $('#editarea').innerHTML = '<label>' + (link ? 'Eselsbrücke' : 'Drehbuch bearbeiten') + '<textarea id="revise" rows="10"></textarea></label><div class="actions">' + button('commit', 'Änderung speichern', 'primary') + button('cancel', 'Abbrechen', 'quiet') + '</div>';
         $('#revise').value = f.script;
         on('#cancel', 'click', render);
         on('#commit', 'click', () => {
             const s = $('#revise').value.trim();
-            if (!s) {
-                error('Trage einen Szenentext ein.');
-                return;
-            }
             f.script = s;
             save();
             render();
@@ -402,6 +500,23 @@ const fundusFields = {
     room: ['Ton', 'Dein Ton-Ort', 'z. B. die Küche'],
     prop: ['Zeichen oder Komponente', 'Dein Requisit', 'z. B. ein Zauberstab']
 };
+function fundusTiles(type, keys) {
+    return '<div class="fundus-grid">' + keys.map(key => {
+        const id = type + ':' + key, value = db.maps[id];
+        const label = type === 'actor' ? key : keyLabel({type, key});
+        return '<button type="button" class="fundus-tile' + (value ? '' : ' available') + '" data-slot="' + attr(key) + '">' +
+            '<span class="slot-key"' + (type === 'prop' ? ' lang="zh"' : '') + '>' + esc(label) + '</span>' +
+            mappingPhoto(id, db.maps) + '<span class="slot-name">' + esc(value || 'Besetzen +') + '</span></button>';
+    }).join('') + '</div>';
+}
+function fundusCatalog(type, entries) {
+    const keys = entries.map(([id]) => id.slice(id.indexOf(':') + 1));
+    if (type !== 'actor') return fundusTiles(type, keys);
+    const extra = keys.filter(key => !actorGroups.some(group => group.keys.includes(key)));
+    const groups = extra.length ? [...actorGroups, {label:'Weitere Actors', keys:extra}] : actorGroups;
+    return groups.map(({label, keys}) => '<section class="actor-group"><h3>' + label + '</h3>' +
+        fundusTiles(type, keys) + '</section>').join('');
+}
 function fundusForm(type) {
     const [keyLabelText, valueLabel, example] = fundusFields[type];
     let keyField;
@@ -409,14 +524,18 @@ function fundusForm(type) {
         keyField = '<input id="addkey" placeholder="z. B. 一" required autocomplete="off">';
     } else {
         const field = type === 'set' ? 'final' : 'actor';
-        const keys = type === 'room' ? ['1','2','3','4','5'] :
+        const keys = type === 'actor' ? actorGroups.flatMap(g => g.keys) : type === 'room' ? ['1','2','3','4','5'] :
             [...new Set(Array.from(syllables, py => sound(py)[field]))].sort((a,b) => a.localeCompare(b,'de'));
         const free = keys.filter(key => !Object.hasOwn(db.maps,type + ':' + key));
         if (!free.length) return '<p class="hint">Alle Elemente dieser Kategorie sind zugeordnet.</p>';
-        keyField = '<select id="addkey" required><option value="">Bitte wählen</option>' + free.map(key =>
-            '<option value="' + attr(key) + '">' + esc(keyLabel({type,key})) + '</option>').join('') + '</select>';
+        const option = key => '<option value="' + attr(key) + '">' + esc(keyLabel({type,key})) + '</option>';
+        const items = type === 'actor' ? actorGroups.map(g => {
+            const open = g.keys.filter(key => free.includes(key));
+            return open.length ? '<optgroup label="' + g.label + '">' + open.map(option).join('') + '</optgroup>' : '';
+        }).join('') : free.map(option).join('');
+        keyField = '<select id="addkey" required><option value="">Bitte wählen</option>' + items + '</select>';
     }
-    return '<form id="add-mapping" class="panel sheet widesheet"><h3>' + names[type] + ' hinzufügen</h3><div class="fields"><label>' +
+    return '<form id="add-mapping" class="sheet widesheet"><div class="fields"><label>' +
         keyLabelText + keyField + '</label>' + textInput(valueLabel,'id="addval"','','required maxlength="180" placeholder="' + example + '"') +
         '</div>' + photoField(type) + '<p class="error" id="add-error" role="alert"></p><div><button class="primary">' + names[type] + ' speichern</button></div></form>';
 }
@@ -436,12 +555,16 @@ function addMapping(event) {
     commitMapping(event.currentTarget, id, () => { db.maps[id]=value; }, () => {
         fundus();
         announce(keyLabel({type:filterType,key}) + ' → ' + value + ' gespeichert.');
-        $('#addkey')?.focus();
+        $('#fundus-add summary')?.focus();
     });
 }
 function fundus() {
     const entries = Object.entries(db.maps).filter(([k]) => k.startsWith(filterType + ':')).sort(([a], [b]) => a.localeCompare(b, 'de'));
-    write(title('Besetzung', 'Dein Fundus', 'Lege Actors, Sets, Ton-Orte und Requisiten einzeln an. Astra übernimmt sie in deine Filme.') + '<div class="pills chipline">' + Object.entries({ actor: 'Actors', set: 'Sets', room: 'Ton-Orte', prop: 'Requisiten' }).map(([k, v]) => '<button class="chip" data-filter="' + k + '" aria-pressed="' + (k === filterType) + '">' + v + '</button>').join('') + '</div>' + fundusForm(filterType) + (entries.length ? mapGrid(entries.map(([id]) => ({ id, type: filterType, key: id.slice(id.indexOf(':') + 1) })), db.maps) : ''));
+    const form = fundusForm(filterType);
+    const addPanel = form.startsWith('<form') ? '<details id="fundus-add" class="setting"' +
+        (!entries.length && filterType !== 'actor' ? ' open' : '') + '><summary>' + names[filterType] +
+        ' hinzufügen</summary>' + form + '</details>' : '';
+    write(title('Besetzung', 'Dein Fundus', 'Lege Actors, Sets, Ton-Orte und Requisiten einzeln an. Astra übernimmt sie in deine Filme.') + '<div class="pills chipline">' + Object.entries({ actor: 'Actors', set: 'Sets', room: 'Ton-Orte', prop: 'Requisiten' }).map(([k, v]) => '<button class="chip" data-filter="' + k + '" aria-pressed="' + (k === filterType) + '">' + v + '</button>').join('') + '</div>' + addPanel + fundusCatalog(filterType, entries));
     bindPhotoField($('#add-mapping'));
     on('#add-mapping','submit',addMapping);
     if (entries.length) {
@@ -463,30 +586,53 @@ function fundus() {
                 return;
             commitMapping(edit, id, () => {
                 for (const film of db.films)
-                    if (!film.castMap)
+                    if (film.mode !== 'link' && !film.castMap)
                         film.castMap = Object.fromEntries(required(film).map(r => [r.id, db.maps[r.id]]));
                 db.maps[id] = v;
+                pruneReviewState(db);
                 if (regenerate) d.script = scriptFor(d, db.maps);
             }, () => { fundus(); announce('Zuordnung geändert.'); });
         };
     }
+    all('[data-slot]').forEach(tile => tile.onclick = () => {
+        const key = tile.dataset.slot, id = filterType + ':' + key;
+        if (Object.hasOwn(db.maps, id)) {
+            $('#editkey').value = id;
+            $('#editkey').dispatchEvent(new Event('change'));
+            $('#newval').focus();
+        } else {
+            $('#fundus-add').open = true;
+            $('#addkey').value = key;
+            $('#addval').focus();
+        }
+    });
     all('[data-filter]').forEach(b => b.onclick = () => {
         filterType = b.dataset.filter;
         fundus();
     });
 }
-function beginQuiz(films) {
-    if (!films.length)
-        return;
-    const cards = films.flatMap(f => questions(f, f.castMap || db.maps).map(x => ({ ...x, id: f.id })));
-    quiz = { cards, total: cards.length, correct: 0, retries: 0, revealed: false, answer: '', films: films.map(x => x.id) };
+function beginQuiz(cards) {
+    if (!cards.length) return;
+    quiz = { cards, seen: new Set(), total: cards.length, correct: 0, retries: 0, revealed: false, answer: '' };
     go('lernen');
 }
 function practice() {
-    const count = db.films.length;
-    write(title('Gedächtnistraining', 'Abfrage', 'Rufe Aussprache, Besetzung und Handlung ab. Nach deiner Antwort vergleichst du sie mit deinem Drehbuch.') + (count ? '<div class="panel widesheet"><h3>Welche Filme möchtest du üben?</h3><div class="actions">' + button('allfilms', 'Alle Filme abfragen →', 'primary') + '</div></div><div class="shelf"><h2>Einzelnen Film wählen</h2><div class="actions">' + db.films.map(f => '<button class="quiet" data-practice="' + attr(f.id) + '">' + esc(f.term) + ' · ' + esc(f.meaning) + '</button>').join('') + '</div></div>' : emptyState('Deine erste Abfrage wartet auf einen Film.', 'Speichere zuerst ein Drehbuch mit deiner persönlichen Besetzung.') + '<div class="actions"><a class="button primary" href="#studio">Film starten</a></div>'));
-    on('#allfilms', 'click', () => beginQuiz(db.films));
-    all('[data-practice]').forEach(b => b.onclick = () => beginQuiz([db.films.find(x => x.id === b.dataset.practice)]));
+    const cards = reviewCards(db);
+    const dueTime = c => db.schedule?.[c.key]?.due || 0;
+    const due = dueCards(db, cards);
+    let content;
+    if (due.length) {
+        content = '<div class="panel widesheet"><h3>' + due.length + (due.length === 1 ? ' Karte ist' : ' Karten sind') + ' fällig.</h3>' + button('due', 'Fällige Karten üben →', 'primary') + '</div>';
+    } else if (cards.length) {
+        const next = new Date(cards.reduce((min, c) => Math.min(min, dueTime(c)), Infinity));
+        content = '<div class="panel widesheet"><h3>Für heute bist du fertig.</h3><p>Nächste Wiederholung am ' + next.toLocaleDateString('de-DE') + '.</p></div>';
+    } else {
+        content = emptyState('Deine erste Lernkarte', 'Lege im Fundus einen Actor, ein Set oder ein Requisit an.') + '<a class="button primary" href="#fundus">Zum Fundus</a>';
+    }
+    const words = db.films.filter(f => f.mode !== 'link' || f.wordReview).map(f => '<button class="quiet" lang="zh" data-practice="' + attr(f.id) + '">' + esc(f.term) + '</button>').join('');
+    write(title('Gedächtnistraining', 'Abfrage', 'Übe Actors, Sets, Requisiten und deine fürs Lernen ausgewählten Wörter.') + content + (words ? '<div class="shelf"><h2>Ein Wort zum Üben wählen</h2><div class="actions">' + words + '</div></div>' : ''));
+    on('#due', 'click', () => beginQuiz(due));
+    all('[data-practice]').forEach(b => b.onclick = () => beginQuiz(reviewCards(db, db.films.find(f => f.id === b.dataset.practice))));
 }
 function quizPage() {
     if (!quiz) {
@@ -495,11 +641,11 @@ function quizPage() {
     }
     const q = quiz.cards[0];
     if (!q) {
-        write('<section class="panel qcard">' + title('Abfrage beendet', 'Alles erinnert.', quiz.correct + ' Fragen beantwortet · ' + quiz.retries + ' zusätzliche Wiederholungen.') + '<div class="actions"><a class="button primary" href="#abfrage">Zur Abfrage</a><a class="button" href="#studio">Ins Studio</a></div></section>');
+        write('<section class="panel qcard">' + title('Abfrage beendet', 'Alles erinnert.', quiz.correct + ' Fragen beantwortet · ' + quiz.retries + ' zusätzliche Wiederholungen.') + '<div class="actions"><a class="button primary" href="#abfrage">Zur Abfrage</a><a class="button" href="#dashboard">Lernstand ansehen</a><a class="button" href="#studio">Ins Studio</a></div></section>');
         return;
     }
-    write('<div class="qcard"><a href="#abfrage" class="link back">← Abfrage verlassen</a><section class="panel"><div class="step">Abfrage · ' + quiz.correct + ' von ' + quiz.total + ' sicher</div><div class="bigfocus" lang="zh">' + esc(q.cue.split(' (')[0]) + '</div>' + (q.cue.includes(' (') ? '<p class="hint">' + esc(q.cue.slice(q.cue.indexOf(' (') + 2, -1)) + '</p>' : '') + '<h2 class="challenge">' + esc(q.q) + '</h2><form id="recall" class="sheet"><label>Deine Erinnerung <span class="hint">(laut sagen oder notieren)</span><textarea id="answer" rows="2" ' + (quiz.revealed ? 'readonly' : '') + '></textarea></label>' + (quiz.revealed ? '<div class="sample"><small>Deine gespeicherte Antwort</small><p class="break" style="white-space:pre-wrap">' + esc(q.a) + '</p></div>' + listenControl() + '<div class="actions">' + button('retry', 'Noch einmal', 'quiet') + button('correct', 'Erinnert ✓', 'primary') + '</div>' : '<div><button class="primary">Antwort aufdecken</button></div>') + '</form></section></div>');
-    if (quiz.revealed) bindListen(db.films.find(f => f.id === q.id));
+    write('<div class="qcard"><a href="#abfrage" class="link back">← Abfrage verlassen</a><section class="panel"><div class="step">Abfrage · ' + quiz.correct + ' von ' + quiz.total + ' sicher</div><div class="bigfocus" lang="zh">' + esc(q.cue) + '</div><p class="hint">' + (q.source?.mode === 'link' ? 'Living Link' : q.source ? 'Besetzung für ' + esc(q.source.term) + (quiz.revealed ? ' · ' + esc(q.source.meaning) : '') : 'Dein Fundus') + '</p>' + '<h2 class="challenge">' + esc(q.q) + '</h2><form id="recall" class="sheet"><label>Deine Erinnerung <span class="hint">(laut sagen oder notieren)</span><textarea id="answer" rows="2" ' + (quiz.revealed ? 'readonly' : '') + '></textarea></label>' + (quiz.revealed ? '<div class="sample"><small>Deine gespeicherte Antwort</small><p class="break" style="white-space:pre-wrap">' + esc(q.a) + '</p></div>' + (q.source ? listenControl() : '') + '<div class="actions">' + button('retry', 'Noch einmal', 'quiet') + button('correct', 'Erinnert ✓', 'primary') + '</div>' : '<div><button class="primary">Antwort aufdecken</button></div>') + '</form></section></div>');
+    if (quiz.revealed && q.source) bindListen(q.source);
     $('#answer').value = quiz.answer;
     on('#answer', 'input', e => quiz.answer = e.target.value);
     on('#recall', 'submit', e => {
@@ -508,7 +654,30 @@ function quizPage() {
         quizPage();
     });
     function next(retry) {
-        const card = quiz.cards.shift();
+        const card = quiz.cards[0];
+        const schedule = db.schedule ||= {};
+        const previous = schedule[card.key];
+        const now = Date.now(), day = localDay(now);
+        const first = !quiz.seen.has(card.key);
+        const activity = db.activity ||= {};
+        const before = activity[day] || {ratings:0, first:0, hits:0};
+        const recent = previous?.recent || '';
+        activity[day] = {
+            ratings: before.ratings + 1,
+            first: before.first + Number(first),
+            hits: before.hits + Number(first && !retry)
+        };
+        schedule[card.key] = {...reviewResult(previous, retry, now),
+            recent: first ? (recent + (retry ? '0' : '1')).slice(-8) : recent};
+        if (!save()) {
+            if (before.ratings) activity[day] = before;
+            else delete activity[day];
+            if (previous) schedule[card.key] = previous;
+            else delete schedule[card.key];
+            return;
+        }
+        quiz.seen.add(card.key);
+        quiz.cards.shift();
         if (retry) {
             quiz.cards.push(card);
             quiz.retries++;
@@ -517,16 +686,31 @@ function quizPage() {
             quiz.correct++;
         quiz.revealed = false;
         quiz.answer = '';
-        if (!quiz.cards.length) {
-            for (const f of db.films)
-                if (quiz.films.includes(f.id))
-                    f.reviews = (f.reviews || 0) + 1;
-            save();
-        }
         quizPage();
     }
     on('#retry', 'click', () => next(true));
     on('#correct', 'click', () => next(false));
+}
+function upgradeActorKeys(state) {
+    if (!state || !Array.isArray(state.films)) return state;
+    for (const [oldId, newId] of [['actor:y', 'actor:yi'], ['actor:w', 'actor:wu']]) {
+        const rename = map => {
+            if (!map || !Object.hasOwn(map, oldId)) return;
+            if (!Object.hasOwn(map, newId)) map[newId] = map[oldId];
+            delete map[oldId];
+        };
+        rename(state.maps);
+        rename(state.photoRefs);
+        rename(state.draft?.pending);
+        for (const film of state.films) rename(film?.castMap);
+        for (const k of Object.keys(state.schedule || {})) {
+            if (!k.startsWith('["' + oldId + '",')) continue;
+            const next = k.replace(oldId, newId);
+            state.schedule[next] ??= state.schedule[k];
+            delete state.schedule[k];
+        }
+    }
+    return state;
 }
 function validBackup(v) {
     const obj = x => x && typeof x === 'object' && !Array.isArray(x), str = x => typeof x === 'string';
@@ -535,19 +719,32 @@ function validBackup(v) {
     const mapsOk = m => obj(m) && Object.entries(m).every(([k, z]) => /^(actor|set|room|prop):.+$/u.test(k) && str(z) && z.trim());
     if (!mapsOk(v.maps))
         return false;
+    const count = n => Number.isSafeInteger(n) && n >= 0;
+    if (v.activity !== undefined && (!obj(v.activity) || !Object.entries(v.activity).every(([day, a]) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(day) && localDay(day + 'T12:00:00') === day &&
+        obj(a) && count(a.ratings) && count(a.first) && count(a.hits) && a.ratings > 0 &&
+        a.hits <= a.first && a.first <= a.ratings))) return false;
+    if (v.schedule !== undefined && (!obj(v.schedule) || !Object.values(v.schedule).every(r =>
+        obj(r) && (r.recent === undefined || typeof r.recent === 'string' && /^[01]{0,8}$/.test(r.recent)) && Number.isInteger(r.level) && r.level >= 0 && r.level <= reviewDays.length &&
+        Number.isSafeInteger(r.due) && r.due >= 0 && r.due <= 8640000000000000))) return false;
     if (v.photoRefs !== undefined && (!obj(v.photoRefs) || !Object.entries(v.photoRefs).every(
         ([id,key]) => Object.hasOwn(v.maps,id) && photoType(id.split(':')[0]) && str(key) && /^[a-f0-9]{32}$/.test(key)))) return false;
-    const shape = d => obj(d) && str(d.term) && /^\p{Script=Han}+$/u.test(d.term) && str(d.meaning) && Array.isArray(d.chars) && d.chars.length === [...d.term].length && d.chars.map(c => c?.ch).join('') === d.term && d.chars.every(c => obj(c) && str(c.py) && str(c.parts) && str(c.gloss));
+    const shape = d => obj(d) && str(d.term) && /^\p{Script=Han}+$/u.test(d.term) && str(d.meaning) && (d.mode === undefined || (d.mode === 'link' && [...d.term].length > 1)) && Array.isArray(d.chars) && d.chars.length === [...d.term].length && d.chars.map(c => c?.ch).join('') === d.term && d.chars.every(c => obj(c) && (c.room === undefined || (str(c.room) && c.room.trim())) && str(c.py) && (str(c.parts) || (d.mode === 'link' && c.parts === undefined)) && str(c.gloss));
     const filled = d => d.meaning.trim() && d.chars.every(c => sound(c.py) && partsOf(c.parts).length && c.gloss.trim());
     const ids = new Set();
     for (const f of v.films) {
-        if (!shape(f) || !filled(f) || !str(f.id) || !/^[\w-]+$/.test(f.id) || ids.has(f.id) || !str(f.script) || !f.script.trim() || !mapsOk(f.castMap || v.maps) || !required(f).every(r => (f.castMap || v.maps)[r.id]))
+        if (!shape(f) || !str(f.id) || !/^[\w-]+$/.test(f.id) || ids.has(f.id) || !str(f.script))
+            return false;
+        if (f.mode === 'link') {
+            if (!f.meaning.trim() || typeof f.wordReview !== 'boolean' || !f.chars.every(c => sound(c.py))) return false;
+        } else if (!filled(f) || !mapsOk(f.castMap || v.maps) || !required(f).every(r => (f.castMap || v.maps)[r.id]))
             return false;
         ids.add(f.id);
     }
     if (v.draft) {
         const d = v.draft;
-        if (!shape(d) || ![0, 1, 2].includes(d.stage) || !str(d.script) || !obj(d.pending) || !Object.values(d.pending).every(str) || (d.stage > 0 && !filled(d)) || (d.stage === 2 && !required(d).every(r => v.maps[r.id])))
+        if (!shape(d) || !d.chars.every(c => str(c.parts)) || (d.linkNote !== undefined && !str(d.linkNote)) ||
+            (d.mode === 'link' && d.stage !== 0) || ![0, 1, 2].includes(d.stage) || !str(d.script) || !obj(d.pending) || !Object.values(d.pending).every(str) || (d.stage > 0 && !filled(d)) || (d.stage === 2 && !required(d).every(r => v.maps[r.id])))
             return false;
     }
     return true;
@@ -599,7 +796,7 @@ function settings() {
         if (!file)
             return;
         try {
-            const v = JSON.parse(await file.text());
+            const v = upgradeActorKeys(JSON.parse(await file.text()));
             if (!validBackup(v))
                 throw Error();
             if (!confirm(v.films.length + ' Filme laden und deinen aktuellen Lernstand durch diese Sicherung ersetzen?'))
@@ -673,13 +870,17 @@ function render() {
     });
     if (route === 'entwurf' && db.draft) {
         const d = db.draft;
-        if (d.stage === 0)
+        if (d.mode === 'link')
+            linkEditor(d);
+        else if (d.stage === 0)
             editor(d);
         else if (d.stage === 1)
             casting(d);
         else
             scriptEditor(d);
     }
+    else if (route === 'dashboard')
+        dashboard();
     else if (route === 'archiv')
         archive();
     else if (route === 'film')
@@ -716,10 +917,10 @@ window.addEventListener('storage', e => {
         return;
     }
     try {
-        const next = JSON.parse(e.newValue);
+        const next = upgradeActorKeys(JSON.parse(e.newValue));
         if (validBackup(next)) {
             db = next;
-            if (quiz?.films.some(id => !db.films.some(f => f.id === id))) quiz = null;
+            quiz = null;
             render();
         }
     }

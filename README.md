@@ -17,15 +17,27 @@ Gib **日** ein und wähle im ersten Schritt z. B. **口 + 一**, die feinere Ze
 
 Gib anschließend **明** ein. Prüfe **míng** und **hell**. Astra fragt dich nacheinander nach dem Actor für **mi-**, dem Set für **-(e)ng**, deinem Ort für den zweiten Ton sowie den Requisiten für **日** und **月**. Bestätigte Antworten stehen im Fundus. Bei **林** fragt Astra nur nach fehlenden Zuordnungen. Das Requisit für **木** kommt zweimal vor und wird einmal besetzt.
 
-Bei einem Wort wie **学校** werden zwei Szenen vorbereitet und zu einem Drehbuch für das ganze Wort verbunden. Prüfe immer die gewünschte Lesart, etwa háng für 行 in 银行. Die notierten Töne sind Lerntöne in der gewählten Lesart. Bei unbekannten Wörtern kannst du Aussprache, Komponenten und Bedeutungen selbst ergänzen oder über einen verbundenen Astra-Dienst vorschlagen lassen.
+Wählst du bei einem Wort wie **学校** den Hanzi-Film, werden zwei Szenen vorbereitet und zu einem Drehbuch für das ganze Wort verbunden. Prüfe immer die gewünschte Lesart, etwa háng für 行 in 银行. Die notierten Töne sind Lerntöne in der gewählten Lesart. Bei unbekannten Wörtern kannst du Aussprache, Komponenten und Bedeutungen selbst ergänzen oder über einen verbundenen Astra-Dienst vorschlagen lassen.
+
+Unter **Zeichen vorbereiten → Ton-Ort** kannst du pro Zeichen den Raum wählen. Für den zweiten Ton stehen Küche und Flur zur Wahl, für den dritten Wohnzimmer und Schlafzimmer, für den vierten Badezimmer und Garten. Nach dem Speichern kannst du über **Nächstes Wort hinzufügen** direkt weitermachen.
 
 Der erste Entwurf entsteht lokal mit Szenenvorlagen. Du kannst ihn direkt umschreiben, mit der kopierbaren Regieanweisung in deinem bestehenden ChatGPT-Chat weiterentwickeln oder den optionalen Live-Dienst verwenden.
 
-Nach dem Speichern öffnet **Jetzt abfragen** die Gedächtnisrunde. Sag die Antwort laut oder tippe sie ein, decke die Lösung auf und bewerte dich selbst. **Noch einmal** legt die Frage ans Ende der Runde.
+Das Drehbuch ist freiwillig. Du kannst das Wort auch mit leerem Szenentext speichern. Unter **Abfrage → Fällige Karten üben** hat jede Zuordnung eine eigene Karte: Anlaut → Actor, Finale → Set, Komponente → Requisit. Auch einzelne Fundus-Einträge kannst du sofort üben. Identische Zuordnungen teilen sich einen Lernstand.
+
+Sag die Antwort laut oder tippe sie ein. Decke die Lösung auf und bewerte dich selbst. **Erinnert** plant die Karte nach 1, 3, 7, 14, 30, 60 und dann jeweils 120 Tagen ein. **Noch einmal** setzt den Abstand zurück und legt die Karte ans Ende der Runde. Jede Bewertung wird sofort gespeichert und mit der JSON-Sicherung exportiert. Über **Jetzt abfragen** kannst du die Besetzung eines Wortes jederzeit üben. Eine vorzeitig richtig beantwortete Karte behält ihren Termin.
+
+## Mehrere Zeichen als Living Link speichern
+
+Gib **今年** ein. Das Studio öffnet einen Living Link mit **今** und **年** in Wortreihenfolge. Prüfe die Wortbedeutung **dieses Jahr**, die Pinyin-Silben **jīn** und **nián** und deine Schlüsselwörter. Für ein bereits gelerntes Zeichen übernimmt das Studio das Schlüsselwort der passenden Lesart, sonst gegebenenfalls dein Requisit für das ganze Zeichen. Du kannst die Felder anpassen, eine persönliche Eselsbrücke ergänzen und direkt speichern. Im Archiv öffnet ein Klick auf ein Zeichen seine vorhandene Einzelkarte. Die Wortkarte funktioniert auch eigenständig.
+
+Wenn du **Wortbedeutung mit Spaced Repetition üben** aktivierst, wird das ganze Wort abgefragt. Die Eselsbrücke bleibt freiwillig. Über **Als Hanzi-Film mit Besetzung anlegen** kannst du für ein mehrsilbiges Wort weiterhin einzelne Filmszenen erstellen.
 
 ## Einträge direkt im Fundus anlegen
 
-Öffne **Fundus** und wähle **Requisiten**. Gib als Komponente **一** und als Requisit etwa **Zauberstab** ein und klicke auf **Requisit speichern**. Du kannst unabhängig davon im Reiter **Actors** einen Anlaut mit einer Person, unter **Sets** ein Finale mit einem Ort und unter **Ton-Orte** einen Ton mit einem Raum verbinden. Die Besetzung verwendet genau dieselben Zuordnungen. Vorhandene Einträge lassen sich unter **Zuordnung ändern** bearbeiten.
+Die Actor-Kacheln sind nach Male, Female, Fictional und Wildcard Actors gruppiert. Eine freie Kachel öffnet die passende Eingabe. Tippe auf eine besetzte Kachel, um sie zu bearbeiten.
+
+Öffne **Fundus** und wähle **Requisiten → Requisit hinzufügen**. Gib als Komponente **一** und als Requisit etwa **Zauberstab** ein und klicke auf **Requisit speichern**. Du kannst unabhängig davon im Reiter **Actors** einen Anlaut mit einer Person, unter **Sets** ein Finale mit einem Ort und unter **Ton-Orte** einen Ton mit einem Raum verbinden. Die Besetzung verwendet genau dieselben Zuordnungen. Vorhandene Einträge lassen sich unter **Zuordnung ändern** bearbeiten.
 
 ## Fotos im Fundus
 
@@ -35,13 +47,13 @@ Die App verkleinert das Foto auf maximal 800 Pixel an der längsten Seite und sp
 
 ## Das Wort hören
 
-**▶ Wort anhören** spielt das Lernwort beim Anlegen, im Drehbuch und nach dem Aufdecken einer Quizantwort. Für viele Wörter gibt es eine zusammenhängende Mandarin-Aufnahme von Yue Tan, für einzelne betonte Zeichen die passende gesprochene Silbe von Chen Wang. Bei mehreren Wörterbuchlesarten kann das Studio die gewählten Silben einzeln vorspielen. 38 Aufnahmen sind mitgeliefert, darunter 学校, 银行, 日 und beide Lesarten von 好. Weitere MP3s lädt der Browser beim Antippen von GitHub. Bei fehlender Aufnahme kann eine verfügbare Mandarin-Gerätestimme das Wort sprechen. Für eine andere gewählte Lesart verwendet das Studio passende Silbenaufnahmen. Quellen und Lizenzen stehen in QUELLEN.txt.
+**▶ Wort anhören** spielt das Lernwort beim Anlegen, im Drehbuch und nach dem Aufdecken einer wortbezogenen Lernkarte. Für viele Wörter gibt es eine zusammenhängende Mandarin-Aufnahme von Yue Tan, für einzelne betonte Zeichen die passende gesprochene Silbe von Chen Wang. Bei mehreren Wörterbuchlesarten kann das Studio die gewählten Silben einzeln vorspielen. 38 Aufnahmen sind mitgeliefert, darunter 学校, 银行, 日 und beide Lesarten von 好. Weitere MP3s lädt der Browser beim Antippen von GitHub. Bei fehlender Aufnahme kann eine verfügbare Mandarin-Gerätestimme das Wort sprechen. Für eine andere gewählte Lesart verwendet das Studio passende Silbenaufnahmen. Quellen und Lizenzen stehen in QUELLEN.txt.
 
 ## Daten und Sicherungen
 
 Das Studio speichert automatisch im aktuellen Browserprofil an der jeweiligen Adresse. **Einstellungen & Sicherung** exportiert Filme, Fundus und den offenen Entwurf als JSON. Den Export auf einem anderen Gerät oder nach dem Wechsel von der lokalen Vorschau auf Pages wieder einlesen. Eine Sicherung ersetzt nach Bestätigung den lokalen Lernstand. Änderungen im Fundus gelten für künftige Filme. Gespeicherte Filme behalten ihre Besetzung.
 
-Öffne unter **Drehbücher** einen Eintrag und wähle **Wort löschen**, um diesen Film samt Abfragestand zu entfernen. Gemeinsam verwendete Zuordnungen bleiben im Fundus. Unter **Einstellungen & Sicherung → Alle Daten löschen** kannst du sämtliche persönlichen Studio-Daten in diesem Browser einschließlich Entwurf und Astra-Verbindungsdaten entfernen. Beide Aktionen fragen vor dem Löschen nach.
+Öffne unter **Archiv** einen Eintrag und wähle **Wort löschen**, um diesen Film samt Abfragestand zu entfernen. Gemeinsam verwendete Zuordnungen bleiben im Fundus. Unter **Einstellungen & Sicherung → Alle Daten löschen** kannst du sämtliche persönlichen Studio-Daten in diesem Browser einschließlich Entwurf und Astra-Verbindungsdaten entfernen. Beide Aktionen fragen vor dem Löschen nach.
 
 ## Live-Astra direkt in der App (optional)
 
@@ -64,3 +76,9 @@ OpenAI-Modell im Worker konfigurierbar. Weitere Infos: https://developers.cloudf
 ## Projektdateien
 
 Die drei lesbaren JavaScript-Dateien **basis.js**, **film.js** und **app.js** enthalten das deutsche Startlexikon, die Methodenlogik und die Benutzeroberfläche. **data/** enthält die Offline-Lexika und Datenlizenzen. Änderungen an den ausgelieferten Dateien erfordern bei einer Veröffentlichung eine neue Versionsnummer in **sw.js**, damit installierte Apps aktualisiert werden. Alle App-Dateien verwenden relative Pfade für Projektseiten unter /repositoryname/. Quellen und Datenlizenzen stehen in **QUELLEN.txt**.
+
+## Dashboard
+
+Unter **Dashboard** findest du fällige Karten, die Lernaktivität der letzten 7, 30 oder 90 Tage, deine Lernserie und die nächsten sieben Wiederholungstage. Die Erinnerungsquote verwendet den ersten Versuch einer Karte pro Runde. Weitere Versuche zählen zur Aktivität. Ein Vergleich mit der Vorperiode erscheint, sobald für beide Zeiträume Erstversuche und ausreichend Verlauf vorliegen.
+
+**Gezielt wiederholen** zeigt bis zu fünf Karten mit Fehlversuchen unter ihren letzten acht Erstversuchen. Die Runde lässt sich direkt starten. **Karten nach Typ** zeigt die Fälligkeit und den aktuellen Intervallstand; **Zeichen & Wörter** verbindet die Zahlen aus Archiv und Living Links. Frühere Sicherungen liefern ihren bestehenden Lernstand. Tagesstatistiken beginnen mit der ersten Bewertung in dieser Version und sind in der JSON-Sicherung enthalten. Wird eine Karte entfernt, bleibt ihre frühere Aktivität als anonyme Tagessumme erhalten.
