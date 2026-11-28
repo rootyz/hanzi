@@ -22,3 +22,9 @@ https://www.mdbg.net/chinese/dictionary?page=cc-cedict
 https://creativecommons.org/licenses/by-sa/4.0/
 
 Die Einträge in basis.js ergänzen deutsche Schlüsselwörter und eigene, anpassbare Szenenbilder. Das Landschaftsmotiv und das Icon wurden für diese App erstellt.
+
+Mandarin-Aussprache
+audio-cmn: Wortaufnahmen von Yue Tan (Shtooka/SWAC), Silben von Chen Wang. Projekt und MP3-Aufbereitung: Hugo Lopez, technische Unterstützung: Nicolas Vion. Lizenz laut Projekt: Creative Commons Attribution-ShareAlike (CC BY-SA). Die mitgelieferten MP3-Dateien sind unveränderte Kopien aus 64k/hsk und 64k/syllabs. Weitere Aufnahmen stammen bei Bedarf aus demselben Versionsstand.
+https://github.com/hugolpz/audio-cmn/tree/f759a0f18f27690742957619e1248ed91e9b3f2c
+https://github.com/hugolpz/audio-cmn/blob/f759a0f18f27690742957619e1248ed91e9b3f2c/README.md#license
+https://packs.shtooka.net/cmn-caen-tan/readme.txt

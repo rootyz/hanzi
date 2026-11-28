@@ -59,6 +59,7 @@ function button(id, label, cls = '') {
     return '<button type="button" id="' + id + '" class="' + cls + '">' + label + '</button>';
 }
 function write(html) {
+    stopPronunciation();
     app.innerHTML = html;
 }
 function title(k, h, p = '') {
@@ -108,10 +109,11 @@ function archive() {
     }
 }
 function aside(d) {
-    return '<aside class="board"><div class="kicker">Aktueller Film</div><div class="big" lang="zh">' + esc(d.term) + '</div><p>' + esc(d.meaning || 'Neuer Entwurf') + '</p><ol class="steps">' + ['Lesart & Bestandteile', 'Deine Besetzung', 'Drehbuch'].map((s, i) => '<li class="' + (i === d.stage ? 'active' : '') + '">' + s + '</li>').join('') + '</ol></aside>';
+    return '<aside class="board"><div class="kicker">Aktueller Film</div><div class="big" lang="zh">' + esc(d.term) + '</div><p>' + esc(d.meaning || 'Neuer Entwurf') + '</p>' + listenControl() + '<ol class="steps">' + ['Lesart & Bestandteile', 'Deine Besetzung', 'Drehbuch'].map((s, i) => '<li class="' + (i === d.stage ? 'active' : '') + '">' + s + '</li>').join('') + '</ol></aside>';
 }
 function frame(d, body) {
     write('<a class="back link" href="#studio">← Studio</a><div class="studio-grid">' + aside(d) + '<section class="panel">' + body + '</section></div>');
+    bindListen(d);
 }
 function previousParts(ch) {
     for (const film of db.films) {
@@ -371,7 +373,8 @@ function filmPage(f) {
         go('archiv');
         return;
     }
-    write('<a class="back link" href="#archiv">← Alle Drehbücher</a><section class="widesheet">' + title('Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p><div class="actions">' + button('quizfilm', 'Jetzt abfragen →', 'primary') + button('edit', 'Text bearbeiten', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div><div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div><details class="setting"><summary>Persönliche Besetzung</summary>' + castByScene(f, f.castMap || db.maps) + '</details></section>');
+    write('<a class="back link" href="#archiv">← Alle Drehbücher</a><section class="widesheet">' + title('Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p>' + listenControl() + '<div class="actions">' + button('quizfilm', 'Jetzt abfragen →', 'primary') + button('edit', 'Text bearbeiten', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div><div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div><details class="setting"><summary>Persönliche Besetzung</summary>' + castByScene(f, f.castMap || db.maps) + '</details></section>');
+    bindListen(f);
     on('#quizfilm', 'click', () => beginQuiz([f]));
     on('#delete-film', 'click', () => deleteFilm(f));
     on('#edit', 'click', () => {
@@ -392,9 +395,53 @@ function filmPage(f) {
         });
     });
 }
+const fundusFields = {
+    actor: ['Anlaut', 'Person oder Figur', 'z. B. Mira'],
+    set: ['Finale', 'Dein Set', 'z. B. mein Elternhaus'],
+    room: ['Ton', 'Dein Ton-Ort', 'z. B. die Küche'],
+    prop: ['Zeichen oder Komponente', 'Dein Requisit', 'z. B. ein Zauberstab']
+};
+function fundusForm(type) {
+    const [keyLabelText, valueLabel, example] = fundusFields[type];
+    let keyField;
+    if (type === 'prop') {
+        keyField = '<input id="addkey" placeholder="z. B. 一" required autocomplete="off">';
+    } else {
+        const field = type === 'set' ? 'final' : 'actor';
+        const keys = type === 'room' ? ['1','2','3','4','5'] :
+            [...new Set(Array.from(syllables, py => sound(py)[field]))].sort((a,b) => a.localeCompare(b,'de'));
+        const free = keys.filter(key => !Object.hasOwn(db.maps,type + ':' + key));
+        if (!free.length) return '<p class="hint">Alle Elemente dieser Kategorie sind zugeordnet.</p>';
+        keyField = '<select id="addkey" required><option value="">Bitte wählen</option>' + free.map(key =>
+            '<option value="' + attr(key) + '">' + esc(keyLabel({type,key})) + '</option>').join('') + '</select>';
+    }
+    return '<form id="add-mapping" class="panel sheet widesheet"><h3>' + names[type] + ' hinzufügen</h3><div class="fields"><label>' +
+        keyLabelText + keyField + '</label>' + textInput(valueLabel,'id="addval"','','required maxlength="180" placeholder="' + example + '"') +
+        '</div><p class="error" id="add-error" role="alert"></p><div><button class="primary">' + names[type] + ' speichern</button></div></form>';
+}
+function addMapping(event) {
+    event.preventDefault();
+    const key = $('#addkey').value.trim(), value = $('#addval').value.trim();
+    if (!key || !value || (filterType === 'prop' && parseComponentInput(key).join(' ') !== key) ||
+        (filterType === 'prop' && parseComponentInput(key).length !== 1)) {
+        $('#add-error').textContent = 'Bitte ein einzelnes Element und deine persönliche Zuordnung eingeben.';
+        return;
+    }
+    const id = filterType + ':' + key;
+    if (Object.hasOwn(db.maps,id)) {
+        $('#add-error').textContent = 'Bereits zugeordnet: ' + db.maps[id] + '. Unter „Zuordnung ändern“ kannst du sie bearbeiten.';
+        return;
+    }
+    db.maps[id] = value;
+    if (!save()) { delete db.maps[id]; return; }
+    fundus();
+    announce(keyLabel({type:filterType,key}) + ' → ' + value + ' gespeichert.');
+    $('#addkey')?.focus();
+}
 function fundus() {
     const entries = Object.entries(db.maps).filter(([k]) => k.startsWith(filterType + ':')).sort(([a], [b]) => a.localeCompare(b, 'de'));
-    write(title('Besetzung', 'Dein Fundus', 'Astra verwendet jede bestätigte Zuordnung auch in deinen nächsten Filmen.') + '<div class="pills chipline">' + Object.entries({ actor: 'Actors', set: 'Sets', room: 'Ton-Orte', prop: 'Requisiten' }).map(([k, v]) => '<button class="chip" data-filter="' + k + '" aria-pressed="' + (k === filterType) + '">' + v + '</button>').join('') + '</div>' + (entries.length ? mapGrid(entries.map(([id]) => ({ id, type: filterType, key: id.slice(id.indexOf(':') + 1) })), db.maps) : emptyState('Hier ist noch nichts besetzt.', 'Beim nächsten neuen Element fragt Astra nach deiner Wahl.')));
+    write(title('Besetzung', 'Dein Fundus', 'Lege Actors, Sets, Ton-Orte und Requisiten einzeln an. Astra übernimmt sie in deine Filme.') + '<div class="pills chipline">' + Object.entries({ actor: 'Actors', set: 'Sets', room: 'Ton-Orte', prop: 'Requisiten' }).map(([k, v]) => '<button class="chip" data-filter="' + k + '" aria-pressed="' + (k === filterType) + '">' + v + '</button>').join('') + '</div>' + fundusForm(filterType) + (entries.length ? mapGrid(entries.map(([id]) => ({ id, type: filterType, key: id.slice(id.indexOf(':') + 1) })), db.maps) : ''));
+    on('#add-mapping','submit',addMapping);
     if (entries.length) {
         const edit = document.createElement('form');
         edit.className = 'panel sheet widesheet';
@@ -450,7 +497,8 @@ function quizPage() {
         write('<section class="panel qcard">' + title('Abfrage beendet', 'Alles erinnert.', quiz.correct + ' Fragen beantwortet · ' + quiz.retries + ' zusätzliche Wiederholungen.') + '<div class="actions"><a class="button primary" href="#abfrage">Zur Abfrage</a><a class="button" href="#studio">Ins Studio</a></div></section>');
         return;
     }
-    write('<div class="qcard"><a href="#abfrage" class="link back">← Abfrage verlassen</a><section class="panel"><div class="step">Abfrage · ' + quiz.correct + ' von ' + quiz.total + ' sicher</div><div class="bigfocus" lang="zh">' + esc(q.cue.split(' (')[0]) + '</div>' + (q.cue.includes(' (') ? '<p class="hint">' + esc(q.cue.slice(q.cue.indexOf(' (') + 2, -1)) + '</p>' : '') + '<h2 class="challenge">' + esc(q.q) + '</h2><form id="recall" class="sheet"><label>Deine Erinnerung <span class="hint">(laut sagen oder notieren)</span><textarea id="answer" rows="2" ' + (quiz.revealed ? 'readonly' : '') + '></textarea></label>' + (quiz.revealed ? '<div class="sample"><small>Deine gespeicherte Antwort</small><p class="break" style="white-space:pre-wrap">' + esc(q.a) + '</p></div><div class="actions">' + button('retry', 'Noch einmal', 'quiet') + button('correct', 'Erinnert ✓', 'primary') + '</div>' : '<div><button class="primary">Antwort aufdecken</button></div>') + '</form></section></div>');
+    write('<div class="qcard"><a href="#abfrage" class="link back">← Abfrage verlassen</a><section class="panel"><div class="step">Abfrage · ' + quiz.correct + ' von ' + quiz.total + ' sicher</div><div class="bigfocus" lang="zh">' + esc(q.cue.split(' (')[0]) + '</div>' + (q.cue.includes(' (') ? '<p class="hint">' + esc(q.cue.slice(q.cue.indexOf(' (') + 2, -1)) + '</p>' : '') + '<h2 class="challenge">' + esc(q.q) + '</h2><form id="recall" class="sheet"><label>Deine Erinnerung <span class="hint">(laut sagen oder notieren)</span><textarea id="answer" rows="2" ' + (quiz.revealed ? 'readonly' : '') + '></textarea></label>' + (quiz.revealed ? '<div class="sample"><small>Deine gespeicherte Antwort</small><p class="break" style="white-space:pre-wrap">' + esc(q.a) + '</p></div>' + listenControl() + '<div class="actions">' + button('retry', 'Noch einmal', 'quiet') + button('correct', 'Erinnert ✓', 'primary') + '</div>' : '<div><button class="primary">Antwort aufdecken</button></div>') + '</form></section></div>');
+    if (quiz.revealed) bindListen(db.films.find(f => f.id === q.id));
     $('#answer').value = quiz.answer;
     on('#answer', 'input', e => quiz.answer = e.target.value);
     on('#recall', 'submit', e => {
@@ -523,7 +571,7 @@ function resetStudio() {
     announce('Alle persönlichen Studio-Daten gelöscht.');
 }
 function settings() {
-    write('<section class="widesheet">' + title('Studio', 'Einstellungen &amp; Sicherung') + (db.draft ? '<a href="#entwurf" class="button quiet">← Zurück zum Entwurf für ' + esc(db.draft.term) + '</a>' : '') + '<details class="setting" open><summary>Meine Filme sichern</summary><p class="hint">Filme, Entwurf und Zuordnungen liegen in diesem Browser. Eine JSON-Sicherung kannst du auch auf einem anderen Gerät einlesen.</p><div class="actions">' + button('export', 'Sicherung exportieren', 'quiet') + '<label class="button quiet">Sicherung einlesen<input id="import" type="file" hidden accept=".json,application/json"></label></div></details><details class="setting" ><summary>Live-Astra verbinden (optional)</summary><p class="hint">Komponentenvorschläge und eigene Drehbücher funktionieren offline. Hier kannst du zusätzlich einen eigenen Dienst anschließen, der die OpenAI-API für neue KI-Vorschläge aufruft. Die App sendet die aktuellen Filmdaten erst beim Klick auf die jeweilige KI-Funktion. Den Dienst und die Anleitung findest du im Download unter „astra-dienst“.</p><form class="sheet" id="connect">' + textInput('HTTPS-Adresse deines eingerichteten Workers', 'id="endpoint"', connectedURL, 'type="url" placeholder="https://dein-dienst.workers.dev" required') + textInput('Persönlicher Dienst-Zugangscode', 'id="token"', pass, 'type="password" required autocomplete="off"') + '<div class="actions"><button class="primary">Verbindung speichern</button>' + button('unlink', 'Verbindung entfernen', 'quiet') + '</div></form></details><details class="setting"><summary>Installation &amp; Offline-Nutzung</summary><p>' + esc(location.protocol === 'file:' ? 'Lokale Vorschau. Installieren kannst du die auf GitHub Pages geöffnete App.' : offlineReady ? 'Die App-Dateien und das Lexikon sind für den Offline-Start geladen.' : 'Für den Offline-Start die Seite online geöffnet lassen, bis der Browser die App geladen hat.') + '</p><p class="hint">Auf dem iPhone in Safari „Teilen → Zum Home-Bildschirm“ wählen. In Chrome oder Edge die Installationsfunktion im Browsermenü verwenden.</p></details><details class="setting refs"><summary>Methode und Wörterbücher</summary><p>Die Hanzi Movie Method stammt von Mandarin Blueprint. Hanzi Studio ist ein eigenständiges Lernwerkzeug. Zeichenzerlegungen sind editierbare Vorschläge. Quellen: <a href="https://www.mandarinblueprint.com/blog/new-pinyin-chart/">Pinyin-Tabelle</a>, <a href="https://github.com/skishore/makemeahanzi">Make Me a Hanzi</a>, <a href="https://github.com/drkameleon/complete-hsk-vocabulary">Complete HSK Vocabulary</a> und <a href="./QUELLEN.txt">Datenlizenzen</a>.</p></details>' + '<details class="setting"><summary>Alle Daten löschen</summary><p class="hint">Entfernt Wörter, Drehbücher, Lernfortschritt, Entwurf, Fundus und Verbindungsdaten aus diesem Browser.</p><div class="actions">' + button('reset-studio', 'Alle Daten löschen', 'danger') + '</div></details>' + errBox + '</section>');
+    write('<section class="widesheet">' + title('Studio', 'Einstellungen &amp; Sicherung') + (db.draft ? '<a href="#entwurf" class="button quiet">← Zurück zum Entwurf für ' + esc(db.draft.term) + '</a>' : '') + '<details class="setting" open><summary>Meine Filme sichern</summary><p class="hint">Filme, Entwurf und Zuordnungen liegen in diesem Browser. Eine JSON-Sicherung kannst du auch auf einem anderen Gerät einlesen.</p><div class="actions">' + button('export', 'Sicherung exportieren', 'quiet') + '<label class="button quiet">Sicherung einlesen<input id="import" type="file" hidden accept=".json,application/json"></label></div></details><details class="setting" ><summary>Live-Astra verbinden (optional)</summary><p class="hint">Komponentenvorschläge und eigene Drehbücher funktionieren offline. Hier kannst du zusätzlich einen eigenen Dienst anschließen, der die OpenAI-API für neue KI-Vorschläge aufruft. Die App sendet die aktuellen Filmdaten erst beim Klick auf die jeweilige KI-Funktion. Den Dienst und die Anleitung findest du im Download unter „astra-dienst“.</p><form class="sheet" id="connect">' + textInput('HTTPS-Adresse deines eingerichteten Workers', 'id="endpoint"', connectedURL, 'type="url" placeholder="https://dein-dienst.workers.dev" required') + textInput('Persönlicher Dienst-Zugangscode', 'id="token"', pass, 'type="password" required autocomplete="off"') + '<div class="actions"><button class="primary">Verbindung speichern</button>' + button('unlink', 'Verbindung entfernen', 'quiet') + '</div></form></details><details class="setting"><summary>Installation &amp; Offline-Nutzung</summary><p>' + esc(location.protocol === 'file:' ? 'Lokale Vorschau. Installieren kannst du die auf GitHub Pages geöffnete App.' : offlineReady ? 'Die App-Dateien und das Lexikon sind für den Offline-Start geladen.' : 'Für den Offline-Start die Seite online geöffnet lassen, bis der Browser die App geladen hat.') + '</p><p class="hint">Auf dem iPhone in Safari „Teilen → Zum Home-Bildschirm“ wählen. In Chrome oder Edge die Installationsfunktion im Browsermenü verwenden.</p></details><details class="setting refs"><summary>Methode und Wörterbücher</summary><p>Die Hanzi Movie Method stammt von Mandarin Blueprint. Hanzi Studio ist ein eigenständiges Lernwerkzeug. Zeichenzerlegungen sind editierbare Vorschläge. Quellen: <a href="https://www.mandarinblueprint.com/blog/new-pinyin-chart/">Pinyin-Tabelle</a>, <a href="https://github.com/skishore/makemeahanzi">Make Me a Hanzi</a>, <a href="https://github.com/drkameleon/complete-hsk-vocabulary">Complete HSK Vocabulary</a>, <a href="https://github.com/hugolpz/audio-cmn">Mandarin-Aufnahmen von Yue Tan und Chen Wang (CC BY-SA)</a> und <a href="./QUELLEN.txt">Datenlizenzen</a>.</p></details>' + '<details class="setting"><summary>Alle Daten löschen</summary><p class="hint">Entfernt Wörter, Drehbücher, Lernfortschritt, Entwurf, Fundus und Verbindungsdaten aus diesem Browser.</p><div class="actions">' + button('reset-studio', 'Alle Daten löschen', 'danger') + '</div></details>' + errBox + '</section>');
     on('#reset-studio', 'click', resetStudio);
     on('#export', 'click', () => {
         const u = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }));
