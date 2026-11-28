@@ -61,6 +61,7 @@ function button(id, label, cls = '') {
 function write(html) {
     stopPronunciation();
     app.innerHTML = html;
+    showCastPhotos();
 }
 function title(k, h, p = '') {
     return '<div class="title"><div class="kicker">' + k + '</div><h1>' + h + '</h1>' + (p ? '<p class="muted">' + p + '</p>' : '') + '</div>';
@@ -235,7 +236,7 @@ function editor(d) {
     });
 }
 function mapGrid(list, maps) {
-    return '<div class="castlist">' + list.map(r => '<div><small>' + names[r.type] + ' · ' + esc(keyLabel(r)) + '</small><b>' + esc(maps[r.id] || 'offen') + '</b></div>').join('') + '</div>';
+    return '<div class="castlist">' + list.map(r => '<div>' + mappingPhoto(r.id, maps) + '<small>' + names[r.type] + ' · ' + esc(keyLabel(r)) + '</small><b>' + esc(maps[r.id] || 'offen') + '</b></div>').join('') + '</div>';
 }
 function castByScene(d, maps) {
     return d.chars.map(c => '<div class="group"><strong>' + esc(c.ch) + ' · ' + esc(pinyinLabel(c.py)) + ' · ' + esc(c.gloss) + '</strong>' + mapGrid(slotList(c), maps) + '</div>').join('');
@@ -251,7 +252,8 @@ function casting(d) {
         return;
     }
     const index = known.length + 1;
-    frame(d, '<div class="step">Besetzung · ' + index + ' von ' + slots.length + '</div><div class="hgroup"><span class="han" lang="zh">' + esc(r.ch) + '</span><span class="muted">' + esc(r.py) + ' · ' + names[r.type] + '</span></div><h2 class="challenge">' + esc(promptFor(r)) + '</h2><p class="muted">' + esc(hintFor(r)) + '</p><form class="sheet" id="casting">' + textInput('Deine Wahl', 'id="choice"', d.pending?.[r.id] || '', 'required autocomplete="off" maxlength="180"') + errBox + '<div class="actions"><button class="primary">Zuordnung merken →</button>' + button('prev', '← Zur Lesart', 'quiet') + '</div></form>' + (known.length ? '<details class="setting"><summary>Schon besetzt (' + known.length + ')</summary>' + mapGrid(known, db.maps) + '</details>' : ''));
+    frame(d, '<div class="step">Besetzung · ' + index + ' von ' + slots.length + '</div><div class="hgroup"><span class="han" lang="zh">' + esc(r.ch) + '</span><span class="muted">' + esc(r.py) + ' · ' + names[r.type] + '</span></div><h2 class="challenge">' + esc(promptFor(r)) + '</h2><p class="muted">' + esc(hintFor(r)) + '</p><form class="sheet" id="casting">' + textInput('Deine Wahl', 'id="choice"', d.pending?.[r.id] || '', 'required autocomplete="off" maxlength="180"') + photoField(r.type) + errBox + '<div class="actions"><button class="primary">Zuordnung merken →</button>' + button('prev', '← Zur Lesart', 'quiet') + '</div></form>' + (known.length ? '<details class="setting"><summary>Schon besetzt (' + known.length + ')</summary>' + mapGrid(known, db.maps) + '</details>' : ''));
+    bindPhotoField($('#casting'));
     on('#prev', 'click', () => {
         d.stage = 0;
         save();
@@ -268,11 +270,10 @@ function casting(d) {
             error('Trage deine persönliche Wahl ein.');
             return;
         }
-        db.maps[r.id] = val;
-        delete d.pending[r.id];
-        save();
-        render();
-        $('#choice')?.focus();
+        commitMapping(e.currentTarget, r.id, () => {
+            db.maps[r.id] = val;
+            delete d.pending[r.id];
+        }, () => { render(); $('#choice')?.focus(); });
     });
 }
 function promptBlock() {
@@ -417,7 +418,7 @@ function fundusForm(type) {
     }
     return '<form id="add-mapping" class="panel sheet widesheet"><h3>' + names[type] + ' hinzufügen</h3><div class="fields"><label>' +
         keyLabelText + keyField + '</label>' + textInput(valueLabel,'id="addval"','','required maxlength="180" placeholder="' + example + '"') +
-        '</div><p class="error" id="add-error" role="alert"></p><div><button class="primary">' + names[type] + ' speichern</button></div></form>';
+        '</div>' + photoField(type) + '<p class="error" id="add-error" role="alert"></p><div><button class="primary">' + names[type] + ' speichern</button></div></form>';
 }
 function addMapping(event) {
     event.preventDefault();
@@ -432,22 +433,24 @@ function addMapping(event) {
         $('#add-error').textContent = 'Bereits zugeordnet: ' + db.maps[id] + '. Unter „Zuordnung ändern“ kannst du sie bearbeiten.';
         return;
     }
-    db.maps[id] = value;
-    if (!save()) { delete db.maps[id]; return; }
-    fundus();
-    announce(keyLabel({type:filterType,key}) + ' → ' + value + ' gespeichert.');
-    $('#addkey')?.focus();
+    commitMapping(event.currentTarget, id, () => { db.maps[id]=value; }, () => {
+        fundus();
+        announce(keyLabel({type:filterType,key}) + ' → ' + value + ' gespeichert.');
+        $('#addkey')?.focus();
+    });
 }
 function fundus() {
     const entries = Object.entries(db.maps).filter(([k]) => k.startsWith(filterType + ':')).sort(([a], [b]) => a.localeCompare(b, 'de'));
     write(title('Besetzung', 'Dein Fundus', 'Lege Actors, Sets, Ton-Orte und Requisiten einzeln an. Astra übernimmt sie in deine Filme.') + '<div class="pills chipline">' + Object.entries({ actor: 'Actors', set: 'Sets', room: 'Ton-Orte', prop: 'Requisiten' }).map(([k, v]) => '<button class="chip" data-filter="' + k + '" aria-pressed="' + (k === filterType) + '">' + v + '</button>').join('') + '</div>' + fundusForm(filterType) + (entries.length ? mapGrid(entries.map(([id]) => ({ id, type: filterType, key: id.slice(id.indexOf(':') + 1) })), db.maps) : ''));
+    bindPhotoField($('#add-mapping'));
     on('#add-mapping','submit',addMapping);
     if (entries.length) {
         const edit = document.createElement('form');
         edit.className = 'panel sheet widesheet';
-        edit.innerHTML = '<h3>Zuordnung ändern</h3><label>Element<select id="editkey">' + entries.map(([id]) => '<option value="' + attr(id) + '">' + esc(keyLabel({ type: filterType, key: id.slice(id.indexOf(':') + 1) })) + '</option>').join('') + '</select></label><label>Deine Wahl<input id="newval" maxlength="180" required></label><small>Die Änderung gilt für neue Drehbücher. Gespeicherte Filme behalten ihre Besetzung.</small><div><button class="quiet">Änderung speichern</button></div>';
+        edit.innerHTML = '<h3>Zuordnung ändern</h3><label>Element<select id="editkey">' + entries.map(([id]) => '<option value="' + attr(id) + '">' + esc(keyLabel({ type: filterType, key: id.slice(id.indexOf(':') + 1) })) + '</option>').join('') + '</select></label><label>Deine Wahl<input id="newval" maxlength="180" required></label>' + photoField(filterType) + '<small>Die Änderung gilt für neue Drehbücher. Gespeicherte Filme behalten ihre Besetzung.</small><div><button class="quiet">Änderung speichern</button></div>';
         app.append(edit);
-        const change = () => $('#newval').value = db.maps[$('#editkey').value];
+        bindPhotoField(edit, () => db.photoRefs?.[$('#editkey').value]);
+        const change = () => { $('#newval').value = db.maps[$('#editkey').value]; edit.photoField?.reset(); };
         change();
         on('#editkey', 'change', change);
         edit.onsubmit = e => {
@@ -455,18 +458,16 @@ function fundus() {
             const id = $('#editkey').value, v = $('#newval').value.trim();
             if (!v)
                 return;
-            const d = db.draft, regenerate = d?.stage === 2 && required(d).some(s => s.id === id);
+            const d = db.draft, regenerate = v !== db.maps[id] && d?.stage === 2 && required(d).some(s => s.id === id);
             if (regenerate && !confirm('Den offenen Szenenentwurf mit der geänderten Besetzung neu erstellen?'))
                 return;
-            for (const film of db.films)
-                if (!film.castMap)
-                    film.castMap = Object.fromEntries(required(film).map(r => [r.id, db.maps[r.id]]));
-            db.maps[id] = v;
-            if (regenerate)
-                d.script = scriptFor(d, db.maps);
-            save();
-            fundus();
-            announce('Zuordnung geändert.');
+            commitMapping(edit, id, () => {
+                for (const film of db.films)
+                    if (!film.castMap)
+                        film.castMap = Object.fromEntries(required(film).map(r => [r.id, db.maps[r.id]]));
+                db.maps[id] = v;
+                if (regenerate) d.script = scriptFor(d, db.maps);
+            }, () => { fundus(); announce('Zuordnung geändert.'); });
         };
     }
     all('[data-filter]').forEach(b => b.onclick = () => {
@@ -534,6 +535,8 @@ function validBackup(v) {
     const mapsOk = m => obj(m) && Object.entries(m).every(([k, z]) => /^(actor|set|room|prop):.+$/u.test(k) && str(z) && z.trim());
     if (!mapsOk(v.maps))
         return false;
+    if (v.photoRefs !== undefined && (!obj(v.photoRefs) || !Object.entries(v.photoRefs).every(
+        ([id,key]) => Object.hasOwn(v.maps,id) && photoType(id.split(':')[0]) && str(key) && /^[a-f0-9]{32}$/.test(key)))) return false;
     const shape = d => obj(d) && str(d.term) && /^\p{Script=Han}+$/u.test(d.term) && str(d.meaning) && Array.isArray(d.chars) && d.chars.length === [...d.term].length && d.chars.map(c => c?.ch).join('') === d.term && d.chars.every(c => obj(c) && str(c.py) && str(c.parts) && str(c.gloss));
     const filled = d => d.meaning.trim() && d.chars.every(c => sound(c.py) && partsOf(c.parts).length && c.gloss.trim());
     const ids = new Set();
@@ -556,8 +559,8 @@ function clearPersonalState() {
     connectedURL = '';
     pass = '';
 }
-function resetStudio() {
-    if (!confirm('Alle persönlichen Daten von Hanzi Studio in diesem Browser endgültig löschen? Dazu gehören Wörter und Drehbücher, Abfragestände, der offene Entwurf, der Fundus sowie die Astra-Verbindungsdaten.')) return;
+async function resetStudio() {
+    if (!confirm('Alle persönlichen Daten von Hanzi Studio in diesem Browser endgültig löschen? Dazu gehören Wörter und Drehbücher, Abfragestände, der offene Entwurf, der Fundus mit seinen Fotos sowie die Astra-Verbindungsdaten.')) return;
     try {
         sessionStorage.removeItem(storeKey + ':pass');
         localStorage.removeItem(storeKey + ':endpoint');
@@ -567,14 +570,24 @@ function resetStudio() {
         return;
     }
     clearPersonalState();
+    render();
+    try {
+        if (typeof indexedDB !== 'undefined') await photoTransaction('readwrite', s => s.clear());
+    } catch {
+        error('Der Lernstand ist zurückgesetzt. Der Fotospeicher konnte nicht geleert werden. Bitte versuche das Zurücksetzen erneut.');
+        return;
+    }
     go('studio');
     announce('Alle persönlichen Studio-Daten gelöscht.');
 }
 function settings() {
-    write('<section class="widesheet">' + title('Studio', 'Einstellungen &amp; Sicherung') + (db.draft ? '<a href="#entwurf" class="button quiet">← Zurück zum Entwurf für ' + esc(db.draft.term) + '</a>' : '') + '<details class="setting" open><summary>Meine Filme sichern</summary><p class="hint">Filme, Entwurf und Zuordnungen liegen in diesem Browser. Eine JSON-Sicherung kannst du auch auf einem anderen Gerät einlesen.</p><div class="actions">' + button('export', 'Sicherung exportieren', 'quiet') + '<label class="button quiet">Sicherung einlesen<input id="import" type="file" hidden accept=".json,application/json"></label></div></details><details class="setting" ><summary>Live-Astra verbinden (optional)</summary><p class="hint">Komponentenvorschläge und eigene Drehbücher funktionieren offline. Hier kannst du zusätzlich einen eigenen Dienst anschließen, der die OpenAI-API für neue KI-Vorschläge aufruft. Die App sendet die aktuellen Filmdaten erst beim Klick auf die jeweilige KI-Funktion. Den Dienst und die Anleitung findest du im Download unter „astra-dienst“.</p><form class="sheet" id="connect">' + textInput('HTTPS-Adresse deines eingerichteten Workers', 'id="endpoint"', connectedURL, 'type="url" placeholder="https://dein-dienst.workers.dev" required') + textInput('Persönlicher Dienst-Zugangscode', 'id="token"', pass, 'type="password" required autocomplete="off"') + '<div class="actions"><button class="primary">Verbindung speichern</button>' + button('unlink', 'Verbindung entfernen', 'quiet') + '</div></form></details><details class="setting"><summary>Installation &amp; Offline-Nutzung</summary><p>' + esc(location.protocol === 'file:' ? 'Lokale Vorschau. Installieren kannst du die auf GitHub Pages geöffnete App.' : offlineReady ? 'Die App-Dateien und das Lexikon sind für den Offline-Start geladen.' : 'Für den Offline-Start die Seite online geöffnet lassen, bis der Browser die App geladen hat.') + '</p><p class="hint">Auf dem iPhone in Safari „Teilen → Zum Home-Bildschirm“ wählen. In Chrome oder Edge die Installationsfunktion im Browsermenü verwenden.</p></details><details class="setting refs"><summary>Methode und Wörterbücher</summary><p>Die Hanzi Movie Method stammt von Mandarin Blueprint. Hanzi Studio ist ein eigenständiges Lernwerkzeug. Zeichenzerlegungen sind editierbare Vorschläge. Quellen: <a href="https://www.mandarinblueprint.com/blog/new-pinyin-chart/">Pinyin-Tabelle</a>, <a href="https://github.com/skishore/makemeahanzi">Make Me a Hanzi</a>, <a href="https://github.com/drkameleon/complete-hsk-vocabulary">Complete HSK Vocabulary</a>, <a href="https://github.com/hugolpz/audio-cmn">Mandarin-Aufnahmen von Yue Tan und Chen Wang (CC BY-SA)</a> und <a href="./QUELLEN.txt">Datenlizenzen</a>.</p></details>' + '<details class="setting"><summary>Alle Daten löschen</summary><p class="hint">Entfernt Wörter, Drehbücher, Lernfortschritt, Entwurf, Fundus und Verbindungsdaten aus diesem Browser.</p><div class="actions">' + button('reset-studio', 'Alle Daten löschen', 'danger') + '</div></details>' + errBox + '</section>');
+    write('<section class="widesheet">' + title('Studio', 'Einstellungen &amp; Sicherung') + (db.draft ? '<a href="#entwurf" class="button quiet">← Zurück zum Entwurf für ' + esc(db.draft.term) + '</a>' : '') + '<details class="setting" open><summary>Meine Filme sichern</summary><p class="hint">Filme, Entwurf, Zuordnungen und Fotos liegen in diesem Browser. Eine JSON-Sicherung kannst du auch auf einem anderen Gerät einlesen.</p><div class="actions">' + button('export', 'Sicherung exportieren', 'quiet') + '<label class="button quiet">Sicherung einlesen<input id="import" type="file" hidden accept=".json,application/json"></label></div></details><details class="setting" ><summary>Live-Astra verbinden (optional)</summary><p class="hint">Komponentenvorschläge und eigene Drehbücher funktionieren offline. Hier kannst du zusätzlich einen eigenen Dienst anschließen, der die OpenAI-API für neue KI-Vorschläge aufruft. Die App sendet die aktuellen Filmdaten erst beim Klick auf die jeweilige KI-Funktion. Den Dienst und die Anleitung findest du im Download unter „astra-dienst“.</p><form class="sheet" id="connect">' + textInput('HTTPS-Adresse deines eingerichteten Workers', 'id="endpoint"', connectedURL, 'type="url" placeholder="https://dein-dienst.workers.dev" required') + textInput('Persönlicher Dienst-Zugangscode', 'id="token"', pass, 'type="password" required autocomplete="off"') + '<div class="actions"><button class="primary">Verbindung speichern</button>' + button('unlink', 'Verbindung entfernen', 'quiet') + '</div></form></details><details class="setting"><summary>Installation &amp; Offline-Nutzung</summary><p>' + esc(location.protocol === 'file:' ? 'Lokale Vorschau. Installieren kannst du die auf GitHub Pages geöffnete App.' : offlineReady ? 'Die App-Dateien und das Lexikon sind für den Offline-Start geladen.' : 'Für den Offline-Start die Seite online geöffnet lassen, bis der Browser die App geladen hat.') + '</p><p class="hint">Auf dem iPhone in Safari „Teilen → Zum Home-Bildschirm“ wählen. In Chrome oder Edge die Installationsfunktion im Browsermenü verwenden.</p></details><details class="setting refs"><summary>Methode und Wörterbücher</summary><p>Die Hanzi Movie Method stammt von Mandarin Blueprint. Hanzi Studio ist ein eigenständiges Lernwerkzeug. Zeichenzerlegungen sind editierbare Vorschläge. Quellen: <a href="https://www.mandarinblueprint.com/blog/new-pinyin-chart/">Pinyin-Tabelle</a>, <a href="https://github.com/skishore/makemeahanzi">Make Me a Hanzi</a>, <a href="https://github.com/drkameleon/complete-hsk-vocabulary">Complete HSK Vocabulary</a>, <a href="https://github.com/hugolpz/audio-cmn">Mandarin-Aufnahmen von Yue Tan und Chen Wang (CC BY-SA)</a> und <a href="./QUELLEN.txt">Datenlizenzen</a>.</p></details>' + '<details class="setting"><summary>Alle Daten löschen</summary><p class="hint">Entfernt Wörter, Drehbücher, Lernfortschritt, Entwurf, Fundus einschließlich Fotos und Verbindungsdaten aus diesem Browser.</p><div class="actions">' + button('reset-studio', 'Alle Daten löschen', 'danger') + '</div></details>' + errBox + '</section>');
     on('#reset-studio', 'click', resetStudio);
-    on('#export', 'click', () => {
-        const u = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }));
+    on('#export', 'click', async () => {
+        let snapshot;
+        try { snapshot=await backupWithPhotos(); }
+        catch { error('Die Sicherung konnte nicht mit allen Fotos erstellt werden.'); return; }
+        const u = URL.createObjectURL(new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' }));
         const a = document.createElement('a');
         a.href = u;
         a.download = 'hanzi-studio-' + new Date().toISOString().slice(0, 10) + '.json';
@@ -591,14 +604,14 @@ function settings() {
                 throw Error();
             if (!confirm(v.films.length + ' Filme laden und deinen aktuellen Lernstand durch diese Sicherung ersetzen?'))
                 return;
-            db = v;
+            const field=e.target, current=db;
+            const cleaned = await restoreWithPhotos(v, () => field.isConnected && db===current);
             quiz = null;
-            save();
             render();
-            announce('Sicherung eingelesen.');
+            announce(cleaned ? 'Sicherung eingelesen.' : 'Sicherung eingelesen. Alte Fotodateien konnten nicht vollständig entfernt werden.');
         }
         catch {
-            error('Diese Datei ist keine gültige Hanzi-Studio-Sicherung.');
+            error('Die Sicherung konnte nicht geladen werden. Prüfe die Datei und den freien Browserspeicher.');
         }
         finally {
             e.target.value = '';

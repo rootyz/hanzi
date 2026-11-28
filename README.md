@@ -27,6 +27,12 @@ Nach dem Speichern öffnet **Jetzt abfragen** die Gedächtnisrunde. Sag die Antw
 
 Öffne **Fundus** und wähle **Requisiten**. Gib als Komponente **一** und als Requisit etwa **Zauberstab** ein und klicke auf **Requisit speichern**. Du kannst unabhängig davon im Reiter **Actors** einen Anlaut mit einer Person, unter **Sets** ein Finale mit einem Ort und unter **Ton-Orte** einen Ton mit einem Raum verbinden. Die Besetzung verwendet genau dieselben Zuordnungen. Vorhandene Einträge lassen sich unter **Zuordnung ändern** bearbeiten.
 
+## Fotos im Fundus
+
+Beim Anlegen eines Actors, Sets oder Requisits kannst du unter **Foto (optional)** ein Bild wählen. Das geht auch während der Besetzung einer Szene. Für einen bestehenden Eintrag öffne die passende Kategorie im Fundus und wähle ihn unter **Zuordnung ändern**. Wähle ein neues Foto oder **Foto entfernen** und speichere die Änderung. Das Bild erscheint im Fundus und in der passenden Filmbesetzung.
+
+Die App verkleinert das Foto auf maximal 800 Pixel an der längsten Seite und speichert eine JPEG-Kopie auf deinem Gerät. Beim Export sind die Fotos in der JSON-Sicherung enthalten. Zum Übertragen auf ein anderes Gerät diese Sicherung dort wieder einlesen.
+
 ## Das Wort hören
 
 **▶ Wort anhören** spielt das Lernwort beim Anlegen, im Drehbuch und nach dem Aufdecken einer Quizantwort. Für viele Wörter gibt es eine zusammenhängende Mandarin-Aufnahme von Yue Tan, für einzelne betonte Zeichen die passende gesprochene Silbe von Chen Wang. Bei mehreren Wörterbuchlesarten kann das Studio die gewählten Silben einzeln vorspielen. 38 Aufnahmen sind mitgeliefert, darunter 学校, 银行, 日 und beide Lesarten von 好. Weitere MP3s lädt der Browser beim Antippen von GitHub. Bei fehlender Aufnahme kann eine verfügbare Mandarin-Gerätestimme das Wort sprechen. Für eine andere gewählte Lesart verwendet das Studio passende Silbenaufnahmen. Quellen und Lizenzen stehen in QUELLEN.txt.

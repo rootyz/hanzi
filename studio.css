@@ -23,3 +23,8 @@ button.danger{color:var(--red);border-color:#c4998b}button.danger:hover{backgrou
 .board .listen-word{color:#fff8e8;border-color:#96ac9f}.board .listen-status{color:#d9e7d4}
 #add-mapping{margin:14px 0 20px}
 @media(max-width:760px){.board{flex-wrap:wrap}.board .listen-control{margin:0}.board .listen-status:empty{display:none}}
+
+.photo-picker{display:grid;gap:8px;justify-items:start}.photo-picker label{width:100%}.photo-picker input{font-size:.88rem}
+.photo-preview,.cast-photo{max-width:100%;height:auto;border-radius:8px;background:#e8e4d8}
+.photo-preview{max-height:150px;object-fit:contain}.cast-photo{width:100%;height:110px;object-fit:contain;display:block;margin-bottom:8px}
+.photo-picker [hidden],.cast-photo[hidden]{display:none}
