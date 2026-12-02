@@ -1,6 +1,6 @@
 const scopeURL = new URL(self.registration.scope);
 const prefix = 'hanzi-studio:' + scopeURL.pathname + ':';
-const cacheName = prefix + '2.1.0';
+const cacheName = prefix + '2.1.1';
 const assets = ['./index.html', './app.js','./appearance.js','./brush.png','./brush-active.png', './dashboard.js', './photos.js', './basis.js', './film.js', './data/characters.js', './data/words.js', './studio.css', './poster.jpg', './icon-192.png', './icon-512.png', './app.webmanifest', './QUELLEN.txt',
     "./data/audio-index.js",
     "./pronunciation.js",

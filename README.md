@@ -23,7 +23,7 @@ Im **Fundus → Ton-Orte** hat jeder Ton ein eigenes Dropdown. Deine Auswahl wir
 
 Der erste Entwurf entsteht lokal mit Szenenvorlagen. Du kannst ihn direkt umschreiben, mit der kopierbaren Regieanweisung in deinem bestehenden ChatGPT-Chat weiterentwickeln oder den optionalen Live-Dienst verwenden.
 
-Bei neuen Zeichen und Wörtern kannst du Level und Phase angeben. Spätere Änderungen sind im Archiv beim Eintrag unter **Level und Phase** möglich. Requisiten, Actors, Sets und Ton-Orte haben eigene Felder für Level und Phase im Fundus. Die Kursübersicht und die Abfrage verwenden diese Zuordnungen. Ältere Karten sind über **Ohne Angabe** erreichbar.
+Bei neuen Zeichen und Wörtern kannst du Level und Phase angeben. Spätere Änderungen sind im Archiv beim Eintrag unter **Level und Phase** möglich. Requisiten, Actors und Sets haben eigene Felder für Level und Phase im Fundus. Die Kursübersicht und die Abfrage verwenden diese Zuordnungen. Ton-Orte kannst du unabhängig vom Kurs unter **Abfrage → Kartenarten → Nur Ton-Orte** üben. Ältere Karten sind über **Ohne Angabe** erreichbar.
 
 Wähle unter **Abfrage** Level, Phase und Kartenarten. Die gemischte Runde fragt bei Wörtern nach der Bedeutung, bei Einzelzeichen nach Schlüsselwort und Aussprache und bei Requisiten nach der Komponente. Erst nach dem Aufdecken erscheinen die Lösung und bei Zeichen die persönliche Besetzung. Deine Antwort kannst du laut sagen oder eintippen. Drehbuch und Eselsbrücke sind freiwillig. Über **Kartenarten** kannst du auch Actors, Sets und die Gegenrichtung für Requisiten üben.
 

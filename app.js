@@ -243,7 +243,7 @@ function fillCourse(form, course = {}) {
     for (const input of form.querySelectorAll('[data-course]')) input.value = course[input.dataset.course] ?? '';
 }
 function setMappingCourse(id, course) {
-    (db.mappingCourses ||= {})[id] = course;
+    if (!id.startsWith('room:')) (db.mappingCourses ||= {})[id] = course;
 }
 function methodButton(d) {
     if (d.chars.length < 2) return '';
@@ -383,10 +383,7 @@ function editor(d) {
             const reading = sound(c.py);
             c.py = reading.marked;
             const roomId = 'room:' + reading.tone;
-            if (c.room && !db.maps[roomId]) {
-                db.maps[roomId] = c.room;
-                setMappingCourse(roomId, d.course || {});
-            }
+            if (c.room && !db.maps[roomId]) db.maps[roomId] = c.room;
         }
         d.stage = 1;
         d.script = '';
@@ -411,7 +408,7 @@ function casting(d) {
         return;
     }
     const index = known.length + 1;
-    frame(d, '<div class="step">Besetzung · ' + index + ' von ' + slots.length + '</div><div class="hgroup"><span class="han" lang="zh">' + esc(r.ch) + '</span><span class="muted">' + esc(r.py) + ' · ' + names[r.type] + '</span></div><h2 class="challenge">' + esc(promptFor(r)) + '</h2><p class="muted">' + esc(hintFor(r)) + '</p><form class="sheet" id="casting">' + textInput('Deine Wahl', 'id="choice"', d.pending?.[r.id] || '', 'required autocomplete="off" maxlength="180"') + courseFields(d.course) + photoField(r.type) + errBox + '<div class="actions"><button class="primary">Zuordnung merken →</button>' + button('prev', '← Zur Lesart', 'quiet') + '</div></form>' + (known.length ? '<details class="setting"><summary>Schon besetzt (' + known.length + ')</summary>' + mapGrid(known, db.maps) + '</details>' : ''));
+    frame(d, '<div class="step">Besetzung · ' + index + ' von ' + slots.length + '</div><div class="hgroup"><span class="han" lang="zh">' + esc(r.ch) + '</span><span class="muted">' + esc(r.py) + ' · ' + names[r.type] + '</span></div><h2 class="challenge">' + esc(promptFor(r)) + '</h2><p class="muted">' + esc(hintFor(r)) + '</p><form class="sheet" id="casting">' + textInput('Deine Wahl', 'id="choice"', d.pending?.[r.id] || '', 'required autocomplete="off" maxlength="180"') + (r.type === 'room' ? '' : courseFields(d.course)) + photoField(r.type) + errBox + '<div class="actions"><button class="primary">Zuordnung merken →</button>' + button('prev', '← Zur Lesart', 'quiet') + '</div></form>' + (known.length ? '<details class="setting"><summary>Schon besetzt (' + known.length + ')</summary>' + mapGrid(known, db.maps) + '</details>' : ''));
     bindPhotoField($('#casting'));
     on('#prev', 'click', () => {
         d.stage = 0;
@@ -710,8 +707,7 @@ function toneTiles() {
             keyLabel({type:'room', key:tone}) + '</span><select>' + (current ? '' : '<option disabled selected>Ort wählen</option>') +
             options + '<option value="">Eigenen Ort eingeben …</option></select></label>' +
             '<div class="tone-custom" hidden><label>Eigener Ort<input maxlength="180" autocomplete="off"></label>' +
-            '<button class="quiet">Ort speichern</button></div>' + courseFields(db.mappingCourses?.['room:' + tone]) +
-            '<button type="submit" class="quiet">Zuordnung speichern</button></form>';
+            '<button class="quiet">Ort speichern</button></div></form>';
     }).join('');
     return '<p class="hint">Wähle den Standardort für neue Filme. Die Auswahl wird sofort gespeichert.</p><div class="fundus-grid">' + tiles + '</div>';
 }
@@ -738,9 +734,10 @@ function bindToneTiles() {
         };
         form.onsubmit = e => {
             e.preventDefault();
-            const value = custom.hidden ? db.maps[id] : input.value.trim();
+            if (custom.hidden) return;
+            const value = input.value.trim();
             if (value) commit(value);
-            else { (custom.hidden ? select : input).focus(); announce('Wähle zuerst einen Ort.'); }
+            else { input.focus(); announce('Gib deinen Ton-Ort ein.'); }
         };
     });
 }
@@ -823,6 +820,7 @@ const practiceTypes = {core:'Wörter, Einzelzeichen und Requisiten', word:'Nur W
 const gradeNames = {again:'Falsch', hard:'Schwer', good:'Gut', easy:'Leicht'};
 function matchesPractice(card) {
     const {type, level, phase} = practiceFilter;
+    if (card.type === 'room') return type === 'room' || (type === 'all' && level === 'all' && phase === 'all');
     const matchesField = (field, value) => value === 'all' || String(field ?? '') === value;
     const matchesType = type === 'all' || (type === 'core' ? ['word','character'].includes(card.type) || card.reverse :
         type === 'prop' ? card.reverse : type === 'forward' ? card.type === 'prop' && !card.reverse : card.type === type);
@@ -850,7 +848,7 @@ function practice() {
         return '<label>' + label + '<select data-study-filter="' + field + '">' + options.map(([key, text]) =>
             '<option value="' + attr(key) + '"' + (practiceFilter[field] === key ? ' selected' : '') + '>' + esc(text) + '</option>').join('') + '</select></label>';
     }
-    const courseSelects = ['level','phase'].map(field => {
+    const courseSelects = practiceFilter.type === 'room' ? '' : ['level','phase'].map(field => {
         const label = field === 'level' ? 'Level' : 'Phase';
         const values = new Set(pool.flatMap(c => c.courses.map(course => course[field]).filter(Boolean)));
         return selector(field, label, [['all',field === 'level' ? 'Alle Level' : 'Alle Phasen'],['','Ohne Angabe'],
@@ -942,6 +940,8 @@ function upgradeActorKeys(state) {
         state.mappingCourses = state.propCourses;
         delete state.propCourses;
     }
+    for (const id of Object.keys(state.mappingCourses || {}))
+        if (id.startsWith('room:')) delete state.mappingCourses[id];
     for (const [oldId, newId] of [['actor:y', 'actor:yi'], ['actor:w', 'actor:wu']]) {
         const rename = map => {
             if (!map || !Object.hasOwn(map, oldId)) return;

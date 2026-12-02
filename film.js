@@ -211,7 +211,7 @@ function reviewCards(state, film, includePaused = false) {
             if (!cards.has(key)) cards.set(key, {key, type, cue, q:question, a:solution, reverse, courses:[], answers:[]});
             const card = cards.get(key);
             if (reverse && !card.answers.includes(solution)) card.answers.push(solution);
-            if (!card.courses.some(c => c.level === course?.level && c.phase === course?.phase))
+            if (type !== 'room' && !card.courses.some(c => c.level === course?.level && c.phase === course?.phase))
                 card.courses.push(course || {});
         }
         record([id, answer], keyLabel(slot), promptFor(slot), answer);
