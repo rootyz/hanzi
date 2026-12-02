@@ -1,6 +1,6 @@
 const scopeURL = new URL(self.registration.scope);
 const prefix = 'hanzi-studio:' + scopeURL.pathname + ':';
-const cacheName = prefix + '1.9.0';
+const cacheName = prefix + '2.1.0';
 const assets = ['./index.html', './app.js','./appearance.js','./brush.png','./brush-active.png', './dashboard.js', './photos.js', './basis.js', './film.js', './data/characters.js', './data/words.js', './studio.css', './poster.jpg', './icon-192.png', './icon-512.png', './app.webmanifest', './QUELLEN.txt',
     "./data/audio-index.js",
     "./pronunciation.js",
@@ -46,7 +46,7 @@ const local = path => new URL(path, scopeURL).href;
 const fileSet = new Set(assets.map(local));
 self.addEventListener('install', event => event.waitUntil((async () => {
     const cache = await caches.open(cacheName);
-    await cache.addAll(assets.map(local));
+    await cache.addAll(assets.map(path => new Request(local(path), {cache:'reload'})));
     await self.skipWaiting();
 })()));
 self.addEventListener('activate', event => event.waitUntil((async () => {
@@ -55,6 +55,19 @@ self.addEventListener('activate', event => event.waitUntil((async () => {
             await caches.delete(key);
     await self.clients.claim();
 })()));
+// Verify every required file, including the dictionary and the bundled recordings.
+self.addEventListener('message', event => {
+    if (event.data?.type !== 'prepare-offline' || !event.ports[0]) return;
+    event.waitUntil((async () => {
+        try {
+            const cache = await caches.open(cacheName);
+            const saved = new Set((await cache.keys()).map(request => request.url));
+            const missing = [...fileSet].filter(url => !saved.has(url));
+            if (missing.length) await cache.addAll(missing.map(url => new Request(url, {cache:'reload'})));
+            event.ports[0].postMessage({ready:true});
+        } catch { event.ports[0].postMessage({ready:false}); }
+    })());
+});
 self.addEventListener('fetch', event => {
     const req = event.request;
     if (req.method !== 'GET')
@@ -68,6 +81,18 @@ self.addEventListener('fetch', event => {
         return;
     event.respondWith((async () => {
         const cached = await (await caches.open(cacheName)).match(key);
-        return cached || fetch(req);
+        if (!cached) return fetch(req);
+        const range = req.headers.get('range');
+        if (!range || !url.pathname.endsWith('.mp3')) return cached;
+        const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+        if (!match || (!match[1] && !match[2])) return cached;
+        const audio = await cached.blob(), size = audio.size;
+        const start = match[1] ? Number(match[1]) : Math.max(0,size - Number(match[2]));
+        const end = match[1] && match[2] ? Math.min(Number(match[2]),size-1) : size-1;
+        if (start > end) return new Response(null,{status:416,headers:{'Content-Range':'bytes */' + size}});
+        return new Response(audio.slice(start,end+1),{status:206,headers:{
+            'Content-Type':audio.type || 'audio/mpeg','Accept-Ranges':'bytes','Content-Length':String(end-start+1),
+            'Content-Range':'bytes ' + start + '-' + end + '/' + size
+        }});
     })());
 });

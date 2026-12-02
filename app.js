@@ -4,7 +4,7 @@ const attr = esc, textInput = (label, field, val, more = '') => '<label>' + labe
 const errBox = '<p id="error" class="error" role="alert"></p>';
 const storeKey = 'hanzi-studio-v1:' + location.pathname.replace(/[^/]*$/, '');
 const fresh = () => ({ version: 1, maps: {}, films: [], draft: null, schedule: {} });
-let db = fresh(), loadIssue = '', quiz = null, filterType = 'actor', timer, connectedURL = '', pass = '', offlineReady = false;
+let db = fresh(), loadIssue = '', quiz = null, filterType = 'actor', timer, connectedURL = '', pass = '', offlineStatus = 'preparing';
 try {
     const saved = localStorage.getItem(storeKey);
     if (saved) {
@@ -96,6 +96,7 @@ function startTerm(raw) {
     for (const scene of db.draft.chars) scene.parts = previousParts(scene.ch) || scene.parts;
     if (db.draft.chars.length > 1) {
         db.draft.mode = 'link';
+        db.draft.wordReview = true;
         for (const c of db.draft.chars) {
             const saved = singleCharacter(c);
             c.gloss = saved?.chars[0].gloss || db.maps['prop:' + c.ch] || c.gloss;
@@ -225,6 +226,25 @@ function singleCharacter(c) {
     const reading = sound(c.py)?.numeric;
     return db.films.find(f => f.term === c.ch && reading && sound(f.chars[0].py)?.numeric === reading);
 }
+function courseFields(course = {}) {
+    return '<div class="fields course-fields">' + ['level','phase'].map(field =>
+        textInput(field === 'level' ? 'Level' : 'Phase', 'data-course="' + field + '"', course[field],
+            'type="number" min="1" max="9007199254740991" step="1" placeholder="Ohne Angabe"')).join('') + '</div>';
+}
+function readCourse(form) {
+    const course = {};
+    for (const input of form.querySelectorAll('[data-course]')) {
+        const value = Number(input.value);
+        if (Number.isSafeInteger(value) && value > 0) course[input.dataset.course] = value;
+    }
+    return course;
+}
+function fillCourse(form, course = {}) {
+    for (const input of form.querySelectorAll('[data-course]')) input.value = course[input.dataset.course] ?? '';
+}
+function setMappingCourse(id, course) {
+    (db.mappingCourses ||= {})[id] = course;
+}
 function methodButton(d) {
     if (d.chars.length < 2) return '';
     return button('switch-method', d.mode === 'link' ? 'Als Hanzi-Film mit Besetzung anlegen' : 'Als Living Link aus ganzen Zeichen anlegen', 'quiet');
@@ -232,7 +252,7 @@ function methodButton(d) {
 function bindMethodSwitch(d) {
     on('#switch-method', 'click', () => {
         if (d.mode === 'link') delete d.mode;
-        else d.mode = 'link';
+        else { d.mode = 'link'; d.wordReview ??= true; }
         save();
         render();
     });
@@ -243,7 +263,7 @@ function linkEditor(d) {
         textInput('Mein Schlüsselwort', 'data-keyword="' + i + '"', c.gloss) + '</div>').join('');
     write('<section class="widesheet">' + title('Living Link', esc(d.term), 'Verbinde die ganzen Zeichen in ihrer Wortreihenfolge.') +
         '<form id="link-form" class="sheet">' + textInput('Bedeutung des ganzen Wortes', 'id="link-meaning"', d.meaning, 'required') +
-        '<div class="link-pieces">' + tiles + '</div><label>Meine Eselsbrücke (optional)<textarea id="link-note" rows="3"></textarea></label>' +
+        courseFields(d.course) + '<div class="link-pieces">' + tiles + '</div><label>Meine Eselsbrücke (optional)<textarea id="link-note" rows="3"></textarea></label>' +
         '<label class="link-check"><input id="link-review" type="checkbox"' + (d.wordReview ? ' checked' : '') +
         '> Wortbedeutung mit Spaced Repetition üben</label>' + errBox +
         '<div class="actions"><button class="primary">Wort speichern</button>' + methodButton(d) + '</div></form></section>');
@@ -251,6 +271,7 @@ function linkEditor(d) {
     const sync = () => {
         d.meaning = $('#link-meaning').value.trim();
         d.linkNote = $('#link-note').value;
+        d.course = readCourse($('#link-form'));
         d.wordReview = $('#link-review').checked === true;
         d.chars.forEach((c, i) => {
             c.py = $('[data-reading="' + i + '"]').value.trim();
@@ -282,7 +303,7 @@ function editor(d) {
     const select = choices.length > 1 ? '<label>Wörterbuch-Lesart<select id="variant">' + choices.map(([p, g], i) => '<option value="' + i + '" ' + (i === d.variant ? 'selected' : '') + '>' + esc(pinyinLabel(p) + ' · ' + g) + '</option>').join('') + '</select></label>' : '';
     const sub = d.knownWord ? 'Prüfe die Aussprache im Wort und wähle ein kurzes Schlüsselwort für deinen Film.' : 'Prüfe die Lesart im Zusammenhang. Ergänze fehlende Angaben für deinen Film.';
     const rows = d.chars.map((c, i) => '<div class="entryrow sheet"><div class="hgroup"><span class="han" lang="zh">' + esc(c.ch) + '</span><span class="hint">Zeichen ' + (i + 1) + ' von ' + d.chars.length + '</span></div><div class="fields">' + textInput('Pinyin', 'data-py="' + i + '"', c.py, 'required placeholder="z. B. míng oder ming2"') + textInput('Schlüsselwort des Zeichens', 'data-gloss="' + i + '"', c.gloss, 'required') + '</div><div data-room-field="' + i + '">' + roomField(c, i) + '</div>' + componentPicker(c, i) + '</div>').join('');
-    frame(d, '<div class="step">Schritt 1 von 3</div><h2>Zeichen vorbereiten</h2><p class="muted">' + sub + '</p>' + methodButton(d) + '<form id="prepare" class="sheet">' + select + (d.chars.length > 1 ? textInput('Bedeutung des ganzen Wortes', 'id="meaning"', d.meaning, 'required') : '') + rows + '<small id="props-help">Pinyin ohne Tonzeichen oder Ziffer steht für den neutralen Ton. Einige Lexikonhinweise sind auf Englisch.</small>' + errBox + '<div class="actions"><button class="primary">Weiter zur Besetzung →</button></div></form>');
+    frame(d, '<div class="step">Schritt 1 von 3</div><h2>Zeichen vorbereiten</h2><p class="muted">' + sub + '</p>' + methodButton(d) + '<form id="prepare" class="sheet">' + select + (d.chars.length > 1 ? textInput('Bedeutung des ganzen Wortes', 'id="meaning"', d.meaning, 'required') : '') + courseFields(d.course) + rows + '<small id="props-help">Pinyin ohne Tonzeichen oder Ziffer steht für den neutralen Ton. Einige Lexikonhinweise sind auf Englisch.</small>' + errBox + '<div class="actions"><button class="primary">Weiter zur Besetzung →</button></div></form>');
     const sync = () => {
         d.chars.forEach((c, i) => {
             const oldTone = sound(c.py)?.tone;
@@ -298,6 +319,7 @@ function editor(d) {
             c.gloss = $('[data-gloss="' + i + '"]').value.trim();
             c.parts = parseComponentInput($('[data-parts="' + i + '"]').value).join(' ');
         });
+        d.course = readCourse($('#prepare'));
         d.meaning = d.chars.length === 1 ? d.chars[0].gloss : $('#meaning').value.trim();
         save();
     };
@@ -309,6 +331,7 @@ function editor(d) {
     });
     on('#variant', 'change', e => {
         db.draft = termDraft(d.term, lexCharacters, lexWords, Number(e.target.value));
+        db.draft.course = d.course;
         db.draft.chars.forEach((scene, i) => scene.parts = d.chars[i].parts);
         save();
         render();
@@ -359,7 +382,11 @@ function editor(d) {
         for (const c of d.chars) {
             const reading = sound(c.py);
             c.py = reading.marked;
-            if (c.room) db.maps['room:' + reading.tone] ||= c.room;
+            const roomId = 'room:' + reading.tone;
+            if (c.room && !db.maps[roomId]) {
+                db.maps[roomId] = c.room;
+                setMappingCourse(roomId, d.course || {});
+            }
         }
         d.stage = 1;
         d.script = '';
@@ -384,7 +411,7 @@ function casting(d) {
         return;
     }
     const index = known.length + 1;
-    frame(d, '<div class="step">Besetzung · ' + index + ' von ' + slots.length + '</div><div class="hgroup"><span class="han" lang="zh">' + esc(r.ch) + '</span><span class="muted">' + esc(r.py) + ' · ' + names[r.type] + '</span></div><h2 class="challenge">' + esc(promptFor(r)) + '</h2><p class="muted">' + esc(hintFor(r)) + '</p><form class="sheet" id="casting">' + textInput('Deine Wahl', 'id="choice"', d.pending?.[r.id] || '', 'required autocomplete="off" maxlength="180"') + photoField(r.type) + errBox + '<div class="actions"><button class="primary">Zuordnung merken →</button>' + button('prev', '← Zur Lesart', 'quiet') + '</div></form>' + (known.length ? '<details class="setting"><summary>Schon besetzt (' + known.length + ')</summary>' + mapGrid(known, db.maps) + '</details>' : ''));
+    frame(d, '<div class="step">Besetzung · ' + index + ' von ' + slots.length + '</div><div class="hgroup"><span class="han" lang="zh">' + esc(r.ch) + '</span><span class="muted">' + esc(r.py) + ' · ' + names[r.type] + '</span></div><h2 class="challenge">' + esc(promptFor(r)) + '</h2><p class="muted">' + esc(hintFor(r)) + '</p><form class="sheet" id="casting">' + textInput('Deine Wahl', 'id="choice"', d.pending?.[r.id] || '', 'required autocomplete="off" maxlength="180"') + courseFields(d.course) + photoField(r.type) + errBox + '<div class="actions"><button class="primary">Zuordnung merken →</button>' + button('prev', '← Zur Lesart', 'quiet') + '</div></form>' + (known.length ? '<details class="setting"><summary>Schon besetzt (' + known.length + ')</summary>' + mapGrid(known, db.maps) + '</details>' : ''));
     bindPhotoField($('#casting'));
     on('#prev', 'click', () => {
         d.stage = 0;
@@ -402,7 +429,9 @@ function casting(d) {
             error('Trage deine persönliche Wahl ein.');
             return;
         }
+        const course = readCourse(e.currentTarget);
         commitMapping(e.currentTarget, r.id, () => {
+            setMappingCourse(r.id, course);
             db.maps[r.id] = val;
             delete d.pending[r.id];
         }, () => { render(); $('#choice')?.focus(); });
@@ -474,7 +503,7 @@ function scriptEditor(d) {
 }
 function storeWord(d, details) {
     const id = globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
-    db.films.unshift({id, term:d.term, meaning:d.meaning, ...details, created:Date.now(), reviews:0});
+    db.films.unshift({id, term:d.term, meaning:d.meaning, course:d.course, ...details, created:Date.now(), reviews:0});
     db.draft = null;
     if (!save()) {
         db.films.shift();
@@ -511,8 +540,16 @@ function filmPage(f) {
     const link = f.mode === 'link';
     const assembly = link ? linkPieces(f) : '<details class="setting"><summary>Persönliche Besetzung</summary>' + castByScene(f, f.castMap || db.maps) + '</details>';
     const toggle = link ? '<label class="link-check"><input type="checkbox" id="word-review"' + (f.wordReview ? ' checked' : '') + '> Wortbedeutung mit Spaced Repetition üben</label>' : '';
-    write('<a class="back link" href="#archiv">← Zum Archiv</a><section class="widesheet film-sheet">' + title(link ? 'Living Link' : 'Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p>' + listenControl() + '<div class="actions">' + (link && !f.wordReview ? '' : button('quizfilm', 'Jetzt abfragen →', 'primary')) + button('edit', link ? 'Eselsbrücke bearbeiten' : f.script ? 'Text bearbeiten' : 'Drehbuch ergänzen', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div>' + (link ? assembly + toggle : '') + '<div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div>' + (link ? '' : assembly) + '<form id="next-word" class="panel sheet next-word"><label>Nächstes Wort hinzufügen<input id="next-term" required lang="zh" autocomplete="off" placeholder="Zeichen oder Wort"></label><div><button class="primary">Wort starten →</button></div>' + errBox + '</form></section>');
+    write('<a class="back link" href="#archiv">← Zum Archiv</a><section class="widesheet film-sheet">' + title(link ? 'Living Link' : 'Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p>' + listenControl() + '<div class="actions">' + (link && !f.wordReview ? '' : button('quizfilm', 'Jetzt abfragen →', 'primary')) + button('edit', link ? 'Eselsbrücke bearbeiten' : f.script ? 'Text bearbeiten' : 'Drehbuch ergänzen', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div>' + '<details class="setting"><summary>Level und Phase · ' + (f.course?.level ? 'Level ' + f.course.level : 'Level offen') + ' · ' + (f.course?.phase ? 'Phase ' + f.course.phase : 'Phase offen') + '</summary><form id="film-course" class="sheet">' + courseFields(f.course) + '<div><button class="quiet">Zuordnung speichern</button></div></form></details>' + (link ? assembly + toggle : '') + '<div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div>' + (link ? '' : assembly) + '<form id="next-word" class="panel sheet next-word"><label>Nächstes Wort hinzufügen<input id="next-term" required lang="zh" autocomplete="off" placeholder="Zeichen oder Wort"></label><div><button class="primary">Wort starten →</button></div>' + errBox + '</form></section>');
     bindListen(f);
+    on('#film-course', 'submit', e => {
+        e.preventDefault();
+        const previous = f.course;
+        f.course = readCourse(e.currentTarget);
+        if (!save()) { f.course = previous; return; }
+        filmPage(f);
+        announce('Level und Phase gespeichert.');
+    });
     on('#word-review', 'change', e => {
         f.wordReview = e.target.checked;
         save();
@@ -582,7 +619,8 @@ function fundusForm(type) {
     return '<form id="add-mapping" class="sheet widesheet"><div class="fields"><label>' +
         keyLabelText + keyField + '</label>' + textInput(valueLabel,'id="addval"','','required maxlength="180" placeholder="' + example + '"') +
         '</div>' + (type === 'prop' ? '<p id="prop-match" role="status" aria-live="polite" aria-atomic="true"></p>' : '') +
-        photoField(type) + '<p class="error" id="add-error" role="alert"></p><div><button class="primary">' + names[type] + ' speichern</button></div></form>';
+        courseFields() + photoField(type) + '<p class="error" id="add-error" role="alert"></p><div><button class="primary">' + names[type] + ' speichern</button>' +
+        (type === 'prop' ? '<button type="button" class="quiet danger" id="delete-matched" hidden>Requisit löschen</button>' : '') + '</div></form>';
 }
 function addMapping(event) {
     event.preventDefault();
@@ -606,9 +644,11 @@ function addMapping(event) {
             $('#add-error').textContent = 'Bereits zugeordnet: ' + db.maps[id] + '. Unter „Zuordnung ändern“ kannst du sie bearbeiten.';
         return;
     }
-    commitMapping(form, id, () => { db.maps[id]=value; }, done);
+    const course = readCourse(form);
+    commitMapping(form, id, () => { db.maps[id]=value; setMappingCourse(id, course); }, done);
 }
 function changeMapping(form, id, value, done) {
+    const course = readCourse(form);
     const draft = db.draft;
     const affectsDraft = draft?.stage === 2 && value !== db.maps[id] && draft.chars.some(c =>
         slotList(c).some(slot => slot.id === id && !(slot.type === 'room' && c.room)));
@@ -618,9 +658,47 @@ function changeMapping(form, id, value, done) {
             if (film.mode !== 'link' && !film.castMap)
                 film.castMap = Object.fromEntries(required(film).map(slot => [slot.id, db.maps[slot.id]]));
         db.maps[id] = value;
-        if (!id.startsWith('room:')) pruneReviewState(db);
+        setMappingCourse(id, course);
+        pruneReviewState(db);
         if (affectsDraft) draft.script = scriptFor(draft, db.maps);
     }, done);
+}
+function deleteProp(id) {
+    if (!id?.startsWith('prop:') || !db.maps[id]) return;
+    const name = db.maps[id];
+    if (!confirm('Requisit „' + name + '“ für ' + id.slice(5) + ' aus dem Fundus löschen? Die zugehörigen Requisitenkarten werden entfernt. Gespeicherte Filme behalten ihre Besetzung.')) return;
+    let photo;
+    try {
+        const saved = localStorage.getItem(storeKey);
+        const state = upgradeActorKeys(JSON.parse(saved));
+        if (!validBackup(state) || state.maps[id] !== name) throw Error();
+        for (const film of state.films) {
+            if (film.mode === 'link' || !required(film).some(slot => slot.id === id)) continue;
+            film.castMap ||= Object.fromEntries(required(film).map(slot => [slot.id,state.maps[slot.id]]));
+            if (!film.removedPropCards?.includes(id)) (film.removedPropCards ||= []).push(id);
+        }
+        const draft = state.draft;
+        if (draft?.stage === 2 && required(draft).some(slot => slot.id === id)) {
+            if (draft.script === scriptFor(draft,state.maps)) draft.script = '';
+            draft.stage = 1;
+        }
+        if (draft?.pending) delete draft.pending[id];
+        photo = state.photoRefs?.[id];
+        if (state.photoRefs) delete state.photoRefs[id];
+        if (state.mappingCourses) delete state.mappingCourses[id];
+        delete state.maps[id];
+        pruneReviewState(state);
+        localStorage.setItem(storeKey, JSON.stringify(state));
+        db = state;
+    } catch {
+        announce('Das Requisit konnte nicht gelöscht werden. Öffne den Fundus erneut.');
+        return;
+    }
+    quiz = null;
+    fundus();
+    announce('Requisit gelöscht.');
+    if (photo && !Object.values(db.photoRefs || {}).includes(photo))
+        dropPhotos([photo]).catch(() => announce('Requisit gelöscht. Das Foto konnte nicht aus dem Gerätespeicher entfernt werden.'));
 }
 function toneTiles() {
     const tiles = toneRooms.slice(1).map((rooms, index) => {
@@ -632,7 +710,8 @@ function toneTiles() {
             keyLabel({type:'room', key:tone}) + '</span><select>' + (current ? '' : '<option disabled selected>Ort wählen</option>') +
             options + '<option value="">Eigenen Ort eingeben …</option></select></label>' +
             '<div class="tone-custom" hidden><label>Eigener Ort<input maxlength="180" autocomplete="off"></label>' +
-            '<button class="quiet">Ort speichern</button></div></form>';
+            '<button class="quiet">Ort speichern</button></div>' + courseFields(db.mappingCourses?.['room:' + tone]) +
+            '<button type="submit" class="quiet">Zuordnung speichern</button></form>';
     }).join('');
     return '<p class="hint">Wähle den Standardort für neue Filme. Die Auswahl wird sofort gespeichert.</p><div class="fundus-grid">' + tiles + '</div>';
 }
@@ -659,10 +738,9 @@ function bindToneTiles() {
         };
         form.onsubmit = e => {
             e.preventDefault();
-            if (custom.hidden) return;
-            const value = input.value.trim();
+            const value = custom.hidden ? db.maps[id] : input.value.trim();
             if (value) commit(value);
-            else { input.focus(); announce('Trage einen Ort ein.'); }
+            else { (custom.hidden ? select : input).focus(); announce('Wähle zuerst einen Ort.'); }
         };
     });
 }
@@ -680,14 +758,18 @@ function fundus() {
     if (filterType === 'prop') {
         const keyField = $('#addkey'), status = $('#prop-match'), submit = $('#add-mapping button.primary');
         const nameField = $('#addval');
-        let newName = '';
+        const remove = $('#delete-matched');
+        remove.onclick = () => deleteProp(addForm.dataset.editId);
+        let newName = '', newCourse = {};
         const showMatch = () => {
             const key = keyField.value.trim();
             const existing = db.maps['prop:' + key];
+            remove.hidden = !existing;
             status.textContent = existing ? 'Bereits im Fundus: ' + key + ' → ' + existing : '';
             const editId = existing ? 'prop:' + key : '';
             if (editId !== (addForm.dataset.editId || '')) {
-                if (!addForm.dataset.editId) newName = nameField.value;
+                if (!addForm.dataset.editId) { newName = nameField.value; newCourse = readCourse(addForm); }
+                fillCourse(addForm, editId ? db.mappingCourses?.[editId] : newCourse);
                 addForm.dataset.editId = editId;
                 nameField.value = existing || newName;
                 addForm.photoField?.reset();
@@ -703,10 +785,11 @@ function fundus() {
     if (!roomTab && entries.length) {
         const edit = document.createElement('form');
         edit.className = 'panel sheet widesheet';
-        edit.innerHTML = '<h3>Zuordnung ändern</h3><label>Element<select id="editkey">' + entries.map(([id]) => '<option value="' + attr(id) + '">' + esc(keyLabel({ type: filterType, key: id.slice(id.indexOf(':') + 1) })) + '</option>').join('') + '</select></label><label>Deine Wahl<input id="newval" maxlength="180" required></label>' + photoField(filterType) + '<small>Die Änderung gilt für neue Drehbücher. Gespeicherte Filme behalten ihre Besetzung.</small><div><button class="quiet">Änderung speichern</button></div>';
+        edit.innerHTML = '<h3>Zuordnung ändern</h3><label>Element<select id="editkey">' + entries.map(([id]) => '<option value="' + attr(id) + '">' + esc(keyLabel({ type: filterType, key: id.slice(id.indexOf(':') + 1) })) + '</option>').join('') + '</select></label><label>Deine Wahl<input id="newval" maxlength="180" required></label>' + courseFields() + photoField(filterType) + '<small>Die Änderung gilt für neue Drehbücher. Gespeicherte Filme behalten ihre Besetzung.</small><div><button class="quiet">Änderung speichern</button>' + (filterType === 'prop' ? button('delete-prop','Requisit löschen','quiet danger') : '') + '</div>';
         app.append(edit);
+        on('#delete-prop', 'click', () => deleteProp($('#editkey').value));
         bindPhotoField(edit, () => db.photoRefs?.[$('#editkey').value]);
-        const change = () => { $('#newval').value = db.maps[$('#editkey').value]; edit.photoField?.reset(); };
+        const change = () => { $('#newval').value = db.maps[$('#editkey').value]; fillCourse(edit, db.mappingCourses?.[$('#editkey').value]); edit.photoField?.reset(); };
         change();
         on('#editkey', 'change', change);
         edit.onsubmit = e => {
@@ -734,88 +817,131 @@ function fundus() {
         fundus();
     });
 }
+const practiceFilter = {level:'all', phase:'all', type:'core'};
+const practiceTypes = {core:'Wörter, Einzelzeichen und Requisiten', word:'Nur Wörter', character:'Nur Einzelzeichen',
+    prop:'Requisit → Komponente', forward:'Komponente → Requisit', actor:'Nur Actors', set:'Nur Sets', room:'Nur Ton-Orte', all:'Alle Kartenarten'};
+const gradeNames = {again:'Falsch', hard:'Schwer', good:'Gut', easy:'Leicht'};
+function matchesPractice(card) {
+    const {type, level, phase} = practiceFilter;
+    const matchesField = (field, value) => value === 'all' || String(field ?? '') === value;
+    const matchesType = type === 'all' || (type === 'core' ? ['word','character'].includes(card.type) || card.reverse :
+        type === 'prop' ? card.reverse : type === 'forward' ? card.type === 'prop' && !card.reverse : card.type === type);
+    return matchesType && card.courses.some(c => matchesField(c.level, level) && matchesField(c.phase, phase));
+}
 function beginQuiz(cards) {
     if (!cards.length) return;
-    quiz = { cards, seen: new Set(), total: cards.length, correct: 0, retries: 0, revealed: false, answer: '' };
+    const groups = new Map();
+    for (const card of cards) {
+        if (!groups.has(card.type)) groups.set(card.type, []);
+        groups.get(card.type).push(card);
+    }
+    const mixed = [];
+    for (let i = 0; mixed.length < cards.length; i++)
+        for (const group of groups.values()) if (i < group.length) mixed.push(group[i]);
+    quiz = {cards:mixed, total:mixed.length, correct:0, retries:0, revealed:false, answer:''};
     go('lernen');
 }
+let practiceTimer;
 function practice() {
-    const cards = reviewCards(db);
-    const dueTime = c => db.schedule?.[c.key]?.due || 0;
-    const due = dueCards(db, cards);
-    let content;
-    if (due.length) {
-        content = '<div class="panel widesheet"><h3>' + due.length + (due.length === 1 ? ' Karte ist' : ' Karten sind') + ' fällig.</h3>' + button('due', 'Fällige Karten üben →', 'primary') + '</div>';
-    } else if (cards.length) {
-        const next = new Date(cards.reduce((min, c) => Math.min(min, dueTime(c)), Infinity));
-        content = '<div class="panel widesheet"><h3>Für heute bist du fertig.</h3><p>Nächste Wiederholung am ' + next.toLocaleDateString('de-DE') + '.</p></div>';
-    } else {
-        content = emptyState('Deine erste Lernkarte', 'Lege im Fundus einen Actor, ein Set oder ein Requisit an.') + '<a class="button primary" href="#fundus">Zum Fundus</a>';
+    clearTimeout(practiceTimer);
+    const pool = reviewCards(db);
+    function selector(field, label, options) {
+        if (!options.some(([k]) => k === practiceFilter[field])) practiceFilter[field] = 'all';
+        return '<label>' + label + '<select data-study-filter="' + field + '">' + options.map(([key, text]) =>
+            '<option value="' + attr(key) + '"' + (practiceFilter[field] === key ? ' selected' : '') + '>' + esc(text) + '</option>').join('') + '</select></label>';
     }
-    const words = db.films.filter(f => f.mode !== 'link' || f.wordReview).map(f => '<button class="quiet" lang="zh" data-practice="' + attr(f.id) + '">' + esc(f.term) + '</button>').join('');
-    write(title('Gedächtnistraining', 'Abfrage', 'Übe Actors, Sets, Requisiten und deine fürs Lernen ausgewählten Wörter.') + content + (words ? '<div class="shelf"><h2>Ein Wort zum Üben wählen</h2><div class="actions">' + words + '</div></div>' : ''));
-    on('#due', 'click', () => beginQuiz(due));
-    all('[data-practice]').forEach(b => b.onclick = () => beginQuiz(reviewCards(db, db.films.find(f => f.id === b.dataset.practice))));
+    const courseSelects = ['level','phase'].map(field => {
+        const label = field === 'level' ? 'Level' : 'Phase';
+        const values = new Set(pool.flatMap(c => c.courses.map(course => course[field]).filter(Boolean)));
+        return selector(field, label, [['all',field === 'level' ? 'Alle Level' : 'Alle Phasen'],['','Ohne Angabe'],
+            ...[...values].sort((a,b) => a-b).map(n => [String(n),label + ' ' + n])]);
+    }).join('');
+    const controls = courseSelects + selector('type','Kartenarten',Object.entries(practiceTypes));
+    const cards = pool.filter(matchesPractice), due = dueCards(db, cards);
+    const msg = cards.length ? due.length + ' von ' + cards.length + ' Karten jetzt fällig' : 'Keine Karten in dieser Auswahl';
+    let detail = '';
+    if (cards.length && !due.length) {
+        const next = Math.min(...cards.map(c => db.schedule[c.key].due));
+        detail = '<p>Nächste Wiederholung am ' + new Date(next).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}) + ' Uhr.</p>';
+        practiceTimer = setTimeout(() => { if (location.hash === '#abfrage') practice(); }, Math.min(2147483647, Math.max(100, next - Date.now() + 50)));
+    } else if (!cards.length) detail = '<p>Wähle andere Filter oder ergänze Einträge im Archiv und im Fundus.</p>';
+    const singles = cards.filter(c => c.source);
+    write(title('Gedächtnistraining','Abfrage') + '<section class="panel widesheet"><div class="study-filters">' + controls +
+        '</div><h2 class="study-count">' + msg + '</h2>' + detail + '<div class="actions">' +
+        (due.length ? button('due','Fällige Karten üben →','primary') : '') +
+        (cards.length ? button('study-all','Alle ausgewählten Karten üben','quiet') : '') + '</div></section>' +
+        (singles.length ? '<details class="setting widesheet"><summary>Einzelnes Wort oder Zeichen üben</summary><div class="actions">' +
+        singles.map((c,i) => '<button class="quiet" lang="zh" data-practice="' + i + '">' + esc(c.cue) + '</button>').join('') + '</div></details>' : ''));
+    all('[data-study-filter]').forEach(select => select.onchange = () => {
+        practiceFilter[select.dataset.studyFilter] = select.value;
+        practice();
+        $('[data-study-filter="' + select.dataset.studyFilter + '"]').focus();
+    });
+    on('#due','click',() => beginQuiz(dueCards(db, cards)));
+    on('#study-all','click',() => beginQuiz(cards));
+    all('[data-practice]').forEach(b => b.onclick = () => beginQuiz([singles[Number(b.dataset.practice)]]));
+}
+function quizSolution(card) {
+    if (!card.source) return '<small>' + (card.reverse ? 'Komponente' : 'Deine Zuordnung') + '</small><p class="' +
+        (card.reverse ? 'solution-glyph' : 'break') + '">' + esc(card.reverse ? card.answers.join(' / ') : card.a) + '</p>';
+    const f = card.source;
+    return '<dl class="study-solution"><dt>' + (card.type === 'word' ? 'Wortbedeutung' : 'Schlüsselwort') +
+        '</dt><dd>' + esc(card.a) + '</dd><dt>Pinyin</dt><dd>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) +
+        '</dd></dl>' + listenControl() + (card.type === 'character' ? mapGrid(slotList(f.chars[0]),f.castMap || db.maps,f.chars[0].room) : '');
 }
 function quizPage() {
-    if (!quiz) {
-        go('abfrage');
-        return;
-    }
+    if (!quiz) { go('abfrage'); return; }
     const q = quiz.cards[0];
     if (!q) {
-        write('<section class="panel qcard">' + title('Abfrage beendet', 'Alles erinnert.', quiz.correct + ' Fragen beantwortet · ' + quiz.retries + ' zusätzliche Wiederholungen.') + '<div class="actions"><a class="button primary" href="#abfrage">Zur Abfrage</a><a class="button" href="#dashboard">Lernstand ansehen</a><a class="button" href="#studio">Ins Studio</a></div></section>');
+        write('<section class="panel qcard">' + title('Abfrage beendet','Runde abgeschlossen.',
+            quiz.correct + ' erinnert · ' + quiz.retries + ' zur Wiederholung in fünf Minuten eingeplant.') +
+            '<div class="actions"><a class="button primary" href="#abfrage">Zur Abfrage</a><a class="button" href="#dashboard">Lernstand ansehen</a></div></section>');
         return;
     }
-    write('<div class="qcard"><a href="#abfrage" class="link back">← Abfrage verlassen</a><section class="panel"><div class="step">Abfrage · ' + quiz.correct + ' von ' + quiz.total + ' sicher</div><div class="bigfocus" lang="zh">' + esc(q.cue) + '</div><p class="hint">' + (q.source?.mode === 'link' ? 'Living Link' : q.source ? 'Besetzung für ' + esc(q.source.term) + (quiz.revealed ? ' · ' + esc(q.source.meaning) : '') : 'Dein Fundus') + '</p>' + '<h2 class="challenge">' + esc(q.q) + '</h2><form id="recall" class="sheet"><label>Deine Erinnerung <span class="hint">(laut sagen oder notieren)</span><textarea id="answer" rows="2" ' + (quiz.revealed ? 'readonly' : '') + '></textarea></label>' + (quiz.revealed ? '<div class="sample revealed-answer"><span class="answer-seal" aria-hidden="true" lang="zh">印</span><small>Deine gespeicherte Antwort</small><p class="break" style="white-space:pre-wrap">' + esc(q.a) + '</p></div>' + (q.source ? listenControl() : '') + '<div class="actions">' + button('retry', 'Noch einmal', 'quiet') + button('correct', 'Erinnert ✓', 'primary') + '</div>' : '<div><button class="primary">Antwort aufdecken</button></div>') + '</form></section></div>');
+    const labels = {character:'Einzelzeichen', word:'Wort', prop:'Requisit', actor:'Actor', set:'Set', room:'Ton-Ort'};
+    const grades = Object.entries(gradeNames).map(([grade,label]) => {
+        const now = Date.now(), result = reviewResult(db.schedule?.[q.key],grade,now);
+        const days = (result.due - now) / 86400000;
+        const interval = grade === 'again' ? '5 Min.' : days + (days === 1 ? ' Tag' : ' Tage');
+        return '<button type="button" class="grade" data-grade="' + grade + '"><strong>' + label + '</strong><small>' + interval + '</small></button>';
+    }).join('');
+    write('<div class="qcard"><a href="#abfrage" class="link back">← Abfrage verlassen</a><section class="panel"><div class="step">' +
+        labels[q.type] + ' · Karte ' + (quiz.total - quiz.cards.length + 1) + ' von ' + quiz.total +
+        '</div><div class="' + (q.reverse ? 'prop-focus' : 'bigfocus') + '"' + (q.source || (q.type === 'prop' && !q.reverse) ? ' lang="zh"' : '') + '>' + esc(q.cue) +
+        '</div><h2 class="challenge">' + esc(q.q) + '</h2><form id="recall" class="sheet"><label>Deine Antwort (optional)<textarea id="answer" rows="2"' +
+        (quiz.revealed ? ' readonly' : '') + '></textarea></label>' + (quiz.revealed ?
+        '<div class="sample revealed-answer"><span class="answer-seal" aria-hidden="true" lang="zh">印</span>' + quizSolution(q) +
+        '</div><div><h3>Nächste Wiederholung</h3><div class="grade-row">' + grades + '</div></div>' :
+        '<div><button class="primary">Antwort aufdecken</button></div>') + '</form></section></div>');
     if (quiz.revealed && q.source) bindListen(q.source);
     $('#answer').value = quiz.answer;
-    on('#answer', 'input', e => quiz.answer = e.target.value);
-    on('#recall', 'submit', e => {
-        e.preventDefault();
-        quiz.revealed = true;
-        quizPage();
-    });
-    function next(retry) {
-        const card = quiz.cards[0];
-        const schedule = db.schedule ||= {};
-        const previous = schedule[card.key];
-        const now = Date.now(), day = localDay(now);
-        const first = !quiz.seen.has(card.key);
-        const activity = db.activity ||= {};
-        const before = activity[day] || {ratings:0, first:0, hits:0};
-        const recent = previous?.recent || '';
-        activity[day] = {
-            ratings: before.ratings + 1,
-            first: before.first + Number(first),
-            hits: before.hits + Number(first && !retry)
-        };
-        schedule[card.key] = {...reviewResult(previous, retry, now),
-            recent: first ? (recent + (retry ? '0' : '1')).slice(-8) : recent};
+    on('#answer','input',e => quiz.answer = e.target.value);
+    on('#recall','submit',e => { e.preventDefault(); if (!quiz.revealed) { quiz.revealed = true; quizPage(); } });
+    all('[data-grade]').forEach(b => b.onclick = () => {
+        if (quiz.cards[0] !== q || !quiz.revealed) return;
+        const grade = b.dataset.grade, hit = grade !== 'again', now = Date.now(), day = localDay(now);
+        const schedule = db.schedule ||= {}, previous = schedule[q.key];
+        const activity = db.activity ||= {}, before = activity[day] || {ratings:0,first:0,hits:0};
+        activity[day] = {ratings:before.ratings + 1, first:before.first + 1, hits:before.hits + Number(hit)};
+        schedule[q.key] = {...reviewResult(previous,grade,now), recent:((previous?.recent || '') + Number(hit)).slice(-8)};
         if (!save()) {
-            if (before.ratings) activity[day] = before;
-            else delete activity[day];
-            if (previous) schedule[card.key] = previous;
-            else delete schedule[card.key];
+            if (before.ratings) activity[day] = before; else delete activity[day];
+            if (previous) schedule[q.key] = previous; else delete schedule[q.key];
             return;
         }
-        quiz.seen.add(card.key);
         quiz.cards.shift();
-        if (retry) {
-            quiz.cards.push(card);
-            quiz.retries++;
-        }
-        else
-            quiz.correct++;
+        if (hit) quiz.correct++; else quiz.retries++;
         quiz.revealed = false;
         quiz.answer = '';
         quizPage();
-    }
-    on('#retry', 'click', () => next(true));
-    on('#correct', 'click', () => next(false));
+    });
 }
 function upgradeActorKeys(state) {
     if (!state || !Array.isArray(state.films)) return state;
+    if (state.propCourses !== undefined && state.mappingCourses === undefined) {
+        state.mappingCourses = state.propCourses;
+        delete state.propCourses;
+    }
     for (const [oldId, newId] of [['actor:y', 'actor:yi'], ['actor:w', 'actor:wu']]) {
         const rename = map => {
             if (!map || !Object.hasOwn(map, oldId)) return;
@@ -824,6 +950,7 @@ function upgradeActorKeys(state) {
         };
         rename(state.maps);
         rename(state.photoRefs);
+        rename(state.mappingCourses);
         rename(state.draft?.pending);
         for (const film of state.films) rename(film?.castMap);
         for (const k of Object.keys(state.schedule || {})) {
@@ -848,14 +975,19 @@ function validBackup(v) {
         obj(a) && count(a.ratings) && count(a.first) && count(a.hits) && a.ratings > 0 &&
         a.hits <= a.first && a.first <= a.ratings))) return false;
     if (v.schedule !== undefined && (!obj(v.schedule) || !Object.values(v.schedule).every(r =>
-        obj(r) && (r.recent === undefined || typeof r.recent === 'string' && /^[01]{0,8}$/.test(r.recent)) && Number.isInteger(r.level) && r.level >= 0 && r.level <= reviewDays.length &&
+        obj(r) && (r.days === undefined || count(r.days) && r.days > 0 && r.days <= 180) && (r.recent === undefined || typeof r.recent === 'string' && /^[01]{0,8}$/.test(r.recent)) && Number.isInteger(r.level) && r.level >= 0 && r.level <= reviewDays.length &&
         Number.isSafeInteger(r.due) && r.due >= 0 && r.due <= 8640000000000000))) return false;
     if (v.photoRefs !== undefined && (!obj(v.photoRefs) || !Object.entries(v.photoRefs).every(
         ([id,key]) => Object.hasOwn(v.maps,id) && photoType(id.split(':')[0]) && str(key) && /^[a-f0-9]{32}$/.test(key)))) return false;
-    const shape = d => obj(d) && str(d.term) && /^\p{Script=Han}+$/u.test(d.term) && str(d.meaning) && (d.mode === undefined || (d.mode === 'link' && [...d.term].length > 1)) && Array.isArray(d.chars) && d.chars.length === [...d.term].length && d.chars.map(c => c?.ch).join('') === d.term && d.chars.every(c => obj(c) && (c.room === undefined || (str(c.room) && c.room.trim())) && str(c.py) && (str(c.parts) || (d.mode === 'link' && c.parts === undefined)) && str(c.gloss));
+    const courseOk = c => obj(c) && ['level','phase'].every(k => c[k] === undefined || Number.isSafeInteger(c[k]) && c[k] > 0);
+    if (v.mappingCourses !== undefined && (!obj(v.mappingCourses) || !Object.entries(v.mappingCourses).every(
+        ([id,c]) => Object.hasOwn(v.maps,id) && courseOk(c)))) return false;
+    const shape = d => obj(d) && (d.course === undefined || courseOk(d.course)) && str(d.term) && /^\p{Script=Han}+$/u.test(d.term) && str(d.meaning) && (d.mode === undefined || (d.mode === 'link' && [...d.term].length > 1)) && Array.isArray(d.chars) && d.chars.length === [...d.term].length && d.chars.map(c => c?.ch).join('') === d.term && d.chars.every(c => obj(c) && (c.room === undefined || (str(c.room) && c.room.trim())) && str(c.py) && (str(c.parts) || (d.mode === 'link' && c.parts === undefined)) && str(c.gloss));
     const filled = d => d.meaning.trim() && d.chars.every(c => sound(c.py) && partsOf(c.parts).length && c.gloss.trim());
     const ids = new Set();
     for (const f of v.films) {
+        if (f?.removedPropCards !== undefined && (!Array.isArray(f.removedPropCards) ||
+            !f.removedPropCards.every(id => str(id) && id.startsWith('prop:')))) return false;
         if (!shape(f) || !str(f.id) || !/^[\w-]+$/.test(f.id) || ids.has(f.id) || !str(f.script))
             return false;
         if (f.mode === 'link') {
@@ -902,7 +1034,9 @@ async function resetStudio() {
     announce('Alle persönlichen Studio-Daten gelöscht.');
 }
 function settings() {
-    write('<section class="widesheet">' + title('Studio', 'Einstellungen &amp; Sicherung') + (db.draft ? '<a href="#entwurf" class="button quiet">← Zurück zum Entwurf für ' + esc(db.draft.term) + '</a>' : '') + '<div class="actions">' + button('appearance-settings','Darstellung anpassen','quiet') + '</div><details class="setting" open><summary>Meine Filme sichern</summary><p class="hint">Filme, Entwurf, Zuordnungen und Fotos liegen in diesem Browser. Eine JSON-Sicherung kannst du auch auf einem anderen Gerät einlesen.</p><div class="actions">' + button('export', 'Sicherung exportieren', 'quiet') + '<label class="button quiet">Sicherung einlesen<input id="import" type="file" hidden accept=".json,application/json"></label></div></details><details class="setting" ><summary>Live-Astra verbinden (optional)</summary><p class="hint">Komponentenvorschläge und eigene Drehbücher funktionieren offline. Hier kannst du zusätzlich einen eigenen Dienst anschließen, der die OpenAI-API für neue KI-Vorschläge aufruft. Die App sendet die aktuellen Filmdaten erst beim Klick auf die jeweilige KI-Funktion. Den Dienst und die Anleitung findest du im Download unter „astra-dienst“.</p><form class="sheet" id="connect">' + textInput('HTTPS-Adresse deines eingerichteten Workers', 'id="endpoint"', connectedURL, 'type="url" placeholder="https://dein-dienst.workers.dev" required') + textInput('Persönlicher Dienst-Zugangscode', 'id="token"', pass, 'type="password" required autocomplete="off"') + '<div class="actions"><button class="primary">Verbindung speichern</button>' + button('unlink', 'Verbindung entfernen', 'quiet') + '</div></form></details><details class="setting"><summary>Installation &amp; Offline-Nutzung</summary><p>' + esc(location.protocol === 'file:' ? 'Lokale Vorschau. Installieren kannst du die auf GitHub Pages geöffnete App.' : offlineReady ? 'Die App-Dateien und das Lexikon sind für den Offline-Start geladen.' : 'Für den Offline-Start die Seite online geöffnet lassen, bis der Browser die App geladen hat.') + '</p><p class="hint">Auf dem iPhone in Safari „Teilen → Zum Home-Bildschirm“ wählen. In Chrome oder Edge die Installationsfunktion im Browsermenü verwenden.</p></details><details class="setting refs"><summary>Methode und Wörterbücher</summary><p>Die Hanzi Movie Method stammt von Mandarin Blueprint. Hanzi Studio ist ein eigenständiges Lernwerkzeug. Zeichenzerlegungen sind editierbare Vorschläge. Quellen: <a href="https://www.mandarinblueprint.com/blog/new-pinyin-chart/">Pinyin-Tabelle</a>, <a href="https://github.com/skishore/makemeahanzi">Make Me a Hanzi</a>, <a href="https://github.com/drkameleon/complete-hsk-vocabulary">Complete HSK Vocabulary</a>, <a href="https://github.com/hugolpz/audio-cmn">Mandarin-Aufnahmen von Yue Tan und Chen Wang (CC BY-SA)</a> und <a href="./QUELLEN.txt">Datenlizenzen</a>.</p></details>' + '<details class="setting"><summary>Alle Daten löschen</summary><p class="hint">Entfernt Wörter, Drehbücher, Lernfortschritt, Entwurf, Fundus einschließlich Fotos und Verbindungsdaten aus diesem Browser.</p><div class="actions">' + button('reset-studio', 'Alle Daten löschen', 'danger') + '</div></details>' + errBox + '</section>');
+    write('<section class="widesheet">' + title('Studio', 'Einstellungen &amp; Sicherung') + (db.draft ? '<a href="#entwurf" class="button quiet">← Zurück zum Entwurf für ' + esc(db.draft.term) + '</a>' : '') + '<div class="actions">' + button('appearance-settings','Darstellung anpassen','quiet') + '</div><details class="setting" open><summary>Meine Filme sichern</summary><p class="hint">Filme, Entwurf, Zuordnungen und Fotos liegen in diesem Browser. Eine JSON-Sicherung kannst du auch auf einem anderen Gerät einlesen.</p><div class="actions">' + button('export', 'Sicherung exportieren', 'quiet') + '<label class="button quiet">Sicherung einlesen<input id="import" type="file" hidden accept=".json,application/json"></label></div></details><details class="setting" ><summary>Live-Astra verbinden (optional)</summary><p class="hint">Komponentenvorschläge und eigene Drehbücher funktionieren offline. Hier kannst du zusätzlich einen eigenen Dienst anschließen, der die OpenAI-API für neue KI-Vorschläge aufruft. Die App sendet die aktuellen Filmdaten erst beim Klick auf die jeweilige KI-Funktion. Den Dienst und die Anleitung findest du im Download unter „astra-dienst“.</p><form class="sheet" id="connect">' + textInput('HTTPS-Adresse deines eingerichteten Workers', 'id="endpoint"', connectedURL, 'type="url" placeholder="https://dein-dienst.workers.dev" required') + textInput('Persönlicher Dienst-Zugangscode', 'id="token"', pass, 'type="password" required autocomplete="off"') + '<div class="actions"><button class="primary">Verbindung speichern</button>' + button('unlink', 'Verbindung entfernen', 'quiet') + '</div></form></details><details class="setting" id="offline-section" open><summary>Offline lernen</summary><p id="offline-message" role="status">' + esc(offlineMessages[offlineStatus]) + '</p>' + button('offline-prepare','Offline-Paket prüfen und laden','quiet') + '<p class="hint">Öffne die App einmal online, bis „Offline bereit“ erscheint. Karten, Fotos und Wiederholungen werden auf diesem Gerät gespeichert.</p><p class="hint">Auf dem iPhone in Safari „Teilen → Zum Home-Bildschirm“ wählen. In Chrome oder Edge die Installationsfunktion im Browsermenü verwenden.</p></details><details class="setting refs"><summary>Methode und Wörterbücher</summary><p>Die Hanzi Movie Method stammt von Mandarin Blueprint. Hanzi Studio ist ein eigenständiges Lernwerkzeug. Zeichenzerlegungen sind editierbare Vorschläge. Quellen: <a href="https://www.mandarinblueprint.com/blog/new-pinyin-chart/">Pinyin-Tabelle</a>, <a href="https://github.com/skishore/makemeahanzi">Make Me a Hanzi</a>, <a href="https://github.com/drkameleon/complete-hsk-vocabulary">Complete HSK Vocabulary</a>, <a href="https://github.com/hugolpz/audio-cmn">Mandarin-Aufnahmen von Yue Tan und Chen Wang (CC BY-SA)</a> und <a href="./QUELLEN.txt">Datenlizenzen</a>.</p></details>' + '<details class="setting"><summary>Alle Daten löschen</summary><p class="hint">Entfernt Wörter, Drehbücher, Lernfortschritt, Entwurf, Fundus einschließlich Fotos und Verbindungsdaten aus diesem Browser.</p><div class="actions">' + button('reset-studio', 'Alle Daten löschen', 'danger') + '</div></details>' + errBox + '</section>');
+    showOffline(offlineStatus);
+    on('#offline-prepare','click',prepareOffline);
     on('#appearance-settings', 'click', () => appearance.open());
     on('#reset-studio', 'click', resetStudio);
     on('#export', 'click', async () => {
@@ -1052,11 +1186,53 @@ window.addEventListener('storage', e => {
     catch {
     }
 });
+let offlineCheck = 0;
+const offlineMessages = {
+    preparing:'Offline-Dateien werden auf diesem Gerät vorbereitet …',
+    ready:'Offline bereit. Du kannst die App auf diesem Gerät ohne Internet neu öffnen und lernen.',
+    failed:'Offline-Paket unvollständig. Stelle eine Verbindung her und versuche es erneut.',
+    unsupported:'Öffne die App über ihre HTTPS-Adresse auf GitHub Pages in einem Browser mit Offline-Unterstützung.'
+};
+function showOffline(status) {
+    offlineStatus = status;
+    const message = document.getElementById('offline-message');
+    if (message) message.textContent = offlineMessages[status];
+    const label = document.getElementById('offline-short');
+    if (label) label.textContent = status === 'ready' ? (navigator.onLine === false ? 'Du lernst offline' : 'Offline bereit') : 'Offline-Lernen';
+    const action = document.getElementById('offline-prepare');
+    if (action) action.disabled = status === 'preparing' || status === 'unsupported';
+}
+async function prepareOffline() {
+    const attempt = ++offlineCheck;
+    const update = status => { if (attempt === offlineCheck) showOffline(status); };
+    if (!('serviceWorker' in navigator) || location.protocol === 'file:') { update('unsupported'); return; }
+    update('preparing');
+    let channel, timer;
+    try {
+        const deadline = new Promise((_,reject) => { timer = setTimeout(() => reject(Error('Zeitlimit')), 90000); });
+        const prepare = async () => {
+            const api = navigator.serviceWorker;
+            let registration = await api.getRegistration('./');
+            if (!registration?.active) registration = await api.register('./sw.js');
+            else if (navigator.onLine !== false) registration.update().catch(() => {});
+            const worker = registration.active || (await api.ready).active;
+            if (attempt !== offlineCheck) return;
+            channel = new MessageChannel();
+            await new Promise((resolve,reject) => {
+                channel.port1.onmessage = event => event.data?.ready === true ? resolve() : reject(Error('Cache unvollständig'));
+                worker.postMessage({type:'prepare-offline'},[channel.port2]);
+            });
+        };
+        await Promise.race([prepare(),deadline]);
+        update('ready');
+    } catch { update('failed'); }
+    finally { clearTimeout(timer); channel?.port1.close(); }
+}
+if ('serviceWorker' in navigator)
+    navigator.serviceWorker.addEventListener('controllerchange',prepareOffline);
+window.addEventListener('online',prepareOffline);
+window.addEventListener('offline',() => showOffline(offlineStatus));
+prepareOffline();
 render();
 if (loadIssue)
     announce(loadIssue);
-if ('serviceWorker' in navigator && location.protocol !== 'file:')
-    navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => {
-        offlineReady = true;
-    }).catch(() => {
-    });

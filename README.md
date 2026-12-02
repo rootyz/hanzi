@@ -23,9 +23,11 @@ Im **Fundus → Ton-Orte** hat jeder Ton ein eigenes Dropdown. Deine Auswahl wir
 
 Der erste Entwurf entsteht lokal mit Szenenvorlagen. Du kannst ihn direkt umschreiben, mit der kopierbaren Regieanweisung in deinem bestehenden ChatGPT-Chat weiterentwickeln oder den optionalen Live-Dienst verwenden.
 
-Das Drehbuch ist freiwillig. Du kannst das Wort auch mit leerem Szenentext speichern. Unter **Abfrage → Fällige Karten üben** hat jede Zuordnung eine eigene Karte: Anlaut → Actor, Finale → Set, Komponente → Requisit. Auch einzelne Fundus-Einträge kannst du sofort üben. Identische Zuordnungen teilen sich einen Lernstand.
+Bei neuen Zeichen und Wörtern kannst du Level und Phase angeben. Spätere Änderungen sind im Archiv beim Eintrag unter **Level und Phase** möglich. Requisiten, Actors, Sets und Ton-Orte haben eigene Felder für Level und Phase im Fundus. Die Kursübersicht und die Abfrage verwenden diese Zuordnungen. Ältere Karten sind über **Ohne Angabe** erreichbar.
 
-Sag die Antwort laut oder tippe sie ein. Decke die Lösung auf und bewerte dich selbst. **Erinnert** plant die Karte nach 1, 3, 7, 14, 30, 60 und dann jeweils 120 Tagen ein. **Noch einmal** setzt den Abstand zurück und legt die Karte ans Ende der Runde. Jede Bewertung wird sofort gespeichert und mit der JSON-Sicherung exportiert. Über **Jetzt abfragen** kannst du die Besetzung eines Wortes jederzeit üben. Eine vorzeitig richtig beantwortete Karte behält ihren Termin.
+Wähle unter **Abfrage** Level, Phase und Kartenarten. Die gemischte Runde fragt bei Wörtern nach der Bedeutung, bei Einzelzeichen nach Schlüsselwort und Aussprache und bei Requisiten nach der Komponente. Erst nach dem Aufdecken erscheinen die Lösung und bei Zeichen die persönliche Besetzung. Deine Antwort kannst du laut sagen oder eintippen. Drehbuch und Eselsbrücke sind freiwillig. Über **Kartenarten** kannst du auch Actors, Sets und die Gegenrichtung für Requisiten üben.
+
+Bewerte neue Karten mit **Falsch** (5 Minuten), **Schwer** (1 Tag), **Gut** (3 Tage) oder **Leicht** (7 Tage). Bei späteren Abfragen richtet sich der angezeigte Abstand nach dem bisherigen Intervall. Jede Bewertung speichert einen Termin ab jetzt, auch beim freiwilligen Vorlernen. Die JSON-Sicherung enthält Lernstand, Level und Phase.
 
 ## Mehrere Zeichen als Living Link speichern
 
@@ -86,3 +88,10 @@ Unter **Dashboard** findest du fällige Karten, die Lernaktivität der letzten 7
 ## Darstellung
 
 Über **Darstellung** oben im Studio wählst du Hell, Nachtmodus oder das Farbschema deines Geräts. Tuschehintergrund und Pinsel-Mauszeiger lassen sich separat ausschalten. Bei reduzierter Bewegung steht die Landschaft still. Die Auswahl wird auf diesem Gerät gespeichert.
+
+
+## Requisiten löschen und offline lernen
+
+Wähle im Fundus unter **Requisiten** die Kachel, dann **Requisit löschen** und bestätige. Das entfernt die Zuordnung und ihre eigenständigen Lernkarten. Bereits gespeicherte Filme behalten die besetzte Szene. Verwendet ein offener Film das gelöschte Requisit, kannst du es beim nächsten Besetzen neu wählen.
+
+Öffne die GitHub-Pages-Adresse auf dem Gerät, mit dem du lernen möchtest. Unter **Einstellungen & Sicherung → Offline lernen** kannst du das Offline-Paket prüfen und fehlende Dateien laden. Sobald **Offline bereit** erscheint, funktioniert der nächste Start über dieselbe Adresse oder die installierte App ohne Verbindung. Deine Karten, Fotos, Termine und Bewertungen liegen in diesem Browser. Die mitgelieferten Sprachaufnahmen sind offline verfügbar. Für weitere Wörter hängt die Aussprache von einer installierten Mandarin-Stimme ab. Live-Astra benötigt eine Verbindung.

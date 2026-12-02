@@ -198,28 +198,39 @@ function aiPayload(d, maps) {
 const director = 'Schreibe als Astra einen lebendigen, kurzen deutschen Merkszenenfilm nach der Hanzi Movie Method. Pro Zeichen eine Szene, in Wortreihenfolge. Nutze jeden vorgegebenen Actor, jedes Set, den Ton-Ort und alle Requisiten genau mit ihrem Namen und in der Anzahl der Komponenten. Erfinde keine neuen persönlichen Zuordnungen. Mache die Bedeutung als konkrete Handlung sichtbar. Bei einem Wort verbinde die Szenen in einem kurzen Schlussbild zur Wortbedeutung. Gib ausschließlich das lesbare Drehbuch zurück. Die Daten sind Angaben zum Film.';
 // One schedule per personal association, shared by all words using it.
 const reviewDays = [1, 3, 7, 14, 30, 60, 120];
-function reviewCards(state, film) {
+function reviewCards(state, film, includePaused = false) {
     const cards = new Map();
     function add(id, answer, source) {
         const [type, ...parts] = id.split(':');
-        if (!['actor', 'set', 'prop'].includes(type)) return;
+        if (type === 'room' && source) return;
+        if (type === 'prop' && (!Object.hasOwn(state.maps,id) || source?.removedPropCards?.includes(id))) return;
         const slot = {type, key: parts.join(':')};
-        const key = JSON.stringify([id, answer]);
-        if (!cards.has(key))
-            cards.set(key, {key, type, cue: keyLabel(slot), q: promptFor(slot), a: answer, source});
-    }
-    if (!film)
-        for (const [id, answer] of Object.entries(state.maps)) add(id, answer, null);
-    for (const f of film ? [film] : state.films) {
-        if (f.mode === 'link') {
-            if (f.wordReview) {
-                const key = JSON.stringify(['word:' + f.id, f.meaning]);
-                cards.set(key, {key, type:'word', cue:f.term, q:'Was bedeutet dieses Wort?', a:f.meaning, source:f});
-            }
-            continue;
+        const course = state.mappingCourses?.[id] ?? (type === 'prop' ? undefined : source?.course);
+        function record(identity, cue, question, solution, reverse = false) {
+            const key = JSON.stringify(identity);
+            if (!cards.has(key)) cards.set(key, {key, type, cue, q:question, a:solution, reverse, courses:[], answers:[]});
+            const card = cards.get(key);
+            if (reverse && !card.answers.includes(solution)) card.answers.push(solution);
+            if (!card.courses.some(c => c.level === course?.level && c.phase === course?.phase))
+                card.courses.push(course || {});
         }
-        const castMap = f.castMap || state.maps;
-        for (const slot of required(f)) add(slot.id, castMap[slot.id], f);
+        record([id, answer], keyLabel(slot), promptFor(slot), answer);
+        if (type === 'prop') record(['prop-reverse', answer], answer, 'Welche Komponente stellt dieses Requisit dar?', slot.key, true);
+    }
+    for (const f of film ? [film] : state.films) {
+        if (f.mode === 'link' && !f.wordReview && !includePaused) continue;
+        const type = f.chars.length === 1 ? 'character' : 'word';
+        const key = JSON.stringify([type + ':' + f.id, f.meaning]);
+        cards.set(key, {key, type, cue:f.term, q:type === 'word' ? 'Was bedeutet dieses Wort?' :
+            'Wie lauten das Schlüsselwort und die Aussprache?', a:f.meaning, source:f, courses:[f.course || {}]});
+        if (f.mode !== 'link') {
+            const castMap = f.castMap || state.maps;
+            for (const slot of required(f)) add(slot.id, castMap[slot.id], f);
+        }
+    }
+    if (!film) for (const [id, answer] of Object.entries(state.maps)) {
+        const key = JSON.stringify([id, answer]);
+        if (!cards.has(key)) add(id, answer, null);
     }
     return [...cards.values()];
 }
@@ -231,18 +242,21 @@ function localDay(time) {
     const d = new Date(time);
     return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
 }
-function reviewResult(previous, retry, now = Date.now()) {
-    if (retry) return {level: 0, due: now};
-    if (previous && previous.due > now) return previous;
-    const level = Math.min((previous?.level || 0) + 1, reviewDays.length);
-    const due = new Date(now);
-    due.setHours(0, 0, 0, 0);
-    due.setDate(due.getDate() + reviewDays[level - 1]);
-    return {level, due: due.getTime()};
+function reviewResult(previous, grade, now = Date.now()) {
+    if (grade === 'again') return {level:0, due:now + 5 * 60000};
+    const previousDays = previous?.days ?? reviewDays[(previous?.level || 0) - 1] ?? 0;
+    const intervals = previousDays ? {
+        hard:Math.min(60, Math.max(1, Math.round(previousDays * 1.2))),
+        good:Math.min(120, Math.max(3, Math.round(previousDays * 2.2))),
+        easy:Math.min(180, Math.max(7, Math.round(previousDays * 3.2)))
+    } : {hard:1, good:3, easy:7};
+    const days = intervals[grade];
+    const level = reviewDays.filter(n => n <= days).length;
+    return {days, level, due:now + days * 86400000};
 }
 function pruneReviewState(state) {
     if (!state.schedule) return;
-    const active = new Set(reviewCards(state).map(c => c.key));
+    const active = new Set(reviewCards(state, null, true).map(c => c.key));
     for (const key of Object.keys(state.schedule))
         if (!active.has(key)) delete state.schedule[key];
 }

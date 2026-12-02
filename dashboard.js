@@ -1,5 +1,5 @@
 let dashboardRange = 30;
-const deckLabels = {actor:'Actors', set:'Sets', prop:'Requisiten', word:'Living Links'};
+const deckLabels = {actor:'Actors', set:'Sets', room:'Ton-Orte', prop:'Requisiten', word:'Wörter', character:'Einzelzeichen'};
 
 function dayOffset(day, offset) {
     const date = new Date(day + 'T12:00:00');
@@ -55,7 +55,7 @@ function dashboardData(state, range, now = Date.now()) {
         if (!progress || progress.due <= now) group.due++;
         if (!progress) { fresh++; continue; }
         group.seen++;
-        if (reviewDays[progress.level - 1] >= 30) group.long++;
+        if ((progress.days ?? reviewDays[progress.level - 1]) >= 30) group.long++;
         const date = localDay(progress.due);
         if (date < today) overdue++;
         const slot = forecast.find(s => s.day === date);
@@ -113,6 +113,22 @@ function activityPanel(data) {
         '<p class="hint">' + totals.hits + ' von ' + totals.first + ' Karten beim ersten Versuch der jeweiligen Runde erinnert. ' +
         (totals.ratings - totals.first) + ' weitere Versuche in derselben Runde.</p></section>';
 }
+function courseProgress(cards, state, now = Date.now()) {
+    const groups = new Map();
+    for (const card of cards) {
+        for (const {level,phase} of card.courses) {
+            if (!level && !phase) continue;
+            const key = JSON.stringify([phase,level]);
+            if (!groups.has(key)) groups.set(key,{level,phase,total:0,seen:0,due:0});
+            const group = groups.get(key), progress = state.schedule?.[card.key];
+            group.total++;
+            if (progress) group.seen++;
+            if (!progress || progress.due <= now) group.due++;
+        }
+    }
+    return [...groups.values()].sort((a,b) => (a.phase ?? Infinity) - (b.phase ?? Infinity) ||
+        (a.level ?? Infinity) - (b.level ?? Infinity));
+}
 function dashboard() {
     const d = dashboardData(db, dashboardRange);
     const ranges = [7,30,90].map(n => '<button class="chip" data-range="' + n + '" aria-pressed="' +
@@ -121,7 +137,7 @@ function dashboard() {
     const nextTime = d.cards.reduce((min, c) => Math.min(min, db.schedule?.[c.key]?.due ?? Infinity), Infinity);
     const status = d.cards.length ? (d.due.length ? d.fresh + ' neu · ' + d.overdue + ' überfällig · ' +
         (d.due.length - d.fresh - d.overdue) + ' heute zur Wiederholung' :
-        'Nächste Wiederholung am ' + dayLabel(localDay(nextTime)) + '.') : 'Lege eine Zuordnung im Fundus an oder aktiviere die Wortabfrage für einen Living Link.';
+        'Nächste Wiederholung am ' + new Date(nextTime).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}) + '.') : 'Lege eine Zuordnung im Fundus an oder aktiviere die Wortabfrage für einen Living Link.';
     const today = db.activity?.[d.today]?.ratings || 0;
     const counts = d.forecast.map(s => '<div><small>' + dayLabel(s.day,{weekday:'short'}) +
         '</small><b>' + s.count + '</b><small>' + dayLabel(s.day,{day:'2-digit', month:'2-digit'}) + '</small></div>').join('');
@@ -134,6 +150,11 @@ function dashboard() {
         const n = group.keys.filter(k => db.maps['actor:'+k]).length;
         return '<li><span>' + group.label + '</span><progress value="' + n + '" max="' + group.keys.length + '"></progress><b>' + n + ' / ' + group.keys.length + '</b></li>';
     }).join('');
+    const courses = courseProgress(d.cards,db);
+    const coursePanel = courses.length ? '<section class="panel"><h2>Dein Kursfortschritt</h2><table><thead><tr><th>Phase / Level</th><th>Geübt / Gesamt</th><th>Fällig</th></tr></thead><tbody>' +
+        courses.map((c,i) => '<tr><th scope="row"><button class="link" data-study-course="' + i + '">Phase ' +
+            (c.phase ?? '–') + ' · Level ' + (c.level ?? '–') + '</button></th><td>' + c.seen + ' / ' + c.total + '</td><td>' +
+            c.due + '</td></tr>').join('') + '</tbody></table></section>' : '';
     const totalFuture = d.forecast.reduce((n,s) => n + s.count, 0);
     write('<div class="dash"><div class="dash-top"><h1>Dein Lernstand</h1><time datetime="' + d.today + '">' +
         dayLabel(d.today,{weekday:'long',day:'numeric',month:'long'}) + '</time></div>' +
@@ -146,10 +167,10 @@ function dashboard() {
         '<div class="dash-metrics">' + dashMetric('Bewertungen',d.totals.ratings,'inklusive Wiederholungen') +
         dashMetric('Erinnerungsquote',rate(d.totals.hits,d.totals.first),d.trend || 'erster Versuch je Runde') +
         dashMetric('Aktive Lerntage',d.totals.active,'mit mindestens einer Bewertung') + dashMetric('Neue Einträge',d.newEntries,'im aktuellen Archiv') + '</div>' +
-        '<div class="dash-grid">' + activityPanel(d) + '<section class="panel"><h2>Gezielt wiederholen</h2>' +
+        '<div class="dash-grid">' + coursePanel + activityPanel(d) + '<section class="panel"><h2>Gezielt wiederholen</h2>' +
         (focus.length ? '<p class="hint">Erstversuche pro Karte, jeweils die letzten acht oder weniger.</p><ul class="dash-focus">' + weakList + '</ul>' +
         button('dash-focus',focus.length === 1 ? 'Diese Karte üben' : 'Diese ' + focus.length + ' Karten üben','quiet') :
-        '<p class="hint">Sobald du eine Karte beim ersten Versuch mit „Noch einmal“ bewertest, erscheint sie hier.</p>') + '</section>' +
+        '<p class="hint">Sobald du eine Karte beim ersten Versuch mit „Falsch“ bewertest, erscheint sie hier.</p>') + '</section>' +
         '<section class="panel"><h2>Die nächsten 7 Tage</h2><p class="hint">' + totalFuture + ' geplante Wiederholungen ab morgen.</p><div class="dash-week">' + counts +
         '</div></section><section class="panel"><h2>Karten nach Typ</h2><div class="dash-scroll"><table><thead><tr><th>Typ</th><th>Alle</th><th>Fällig</th><th>Geübt</th><th>30 T.+</th></tr></thead><tbody>' + groups + '</tbody></table></div><p class="hint">30 T.+ zählt Karten mit einem aktuellen Lernintervall ab 30 Tagen.</p></section>' +
         '<section class="panel"><h2>Zeichen &amp; Wörter</h2><dl class="dash-list"><dt>Verschiedene Hanzi im Archiv</dt><dd>' + d.hanzi +
@@ -159,6 +180,11 @@ function dashboard() {
         '<section class="panel"><h2>Actor-Besetzung</h2><ul class="dash-coverage">' + coverage + '</ul><a class="link" href="#fundus">Zum Fundus →</a></section></div>' +
         '<p class="hint dash-foot">' + (d.since ? 'Erste erfasste Bewertung am ' + dayLabel(d.since,{day:'numeric',month:'long',year:'numeric'}) + '.' :
         'Die Aufzeichnung beginnt mit deiner nächsten Bewertung.') + ' Frühere Lernstände fließen bereits in Fälligkeiten und Intervalle ein.</p></div>');
+    all('[data-study-course]').forEach(b => b.onclick = () => {
+        const c = courses[Number(b.dataset.studyCourse)];
+        Object.assign(practiceFilter,{level:String(c.level ?? ''),phase:String(c.phase ?? ''),type:'all'});
+        go('abfrage');
+    });
     on('#dash-start','click',() => beginQuiz(dueCards(db, reviewCards(db))));
     on('#dash-focus','click',() => beginQuiz(focus.map(item => item.card)));
     all('[data-range]').forEach(b => b.onclick = () => {
