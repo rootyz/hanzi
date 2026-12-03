@@ -264,7 +264,7 @@ function linkEditor(d) {
     write('<section class="widesheet">' + title('Living Link', esc(d.term), 'Verbinde die ganzen Zeichen in ihrer Wortreihenfolge.') +
         '<form id="link-form" class="sheet">' + textInput('Bedeutung des ganzen Wortes', 'id="link-meaning"', d.meaning, 'required') +
         courseFields(d.course) + '<div class="link-pieces">' + tiles + '</div><label>Meine Eselsbrücke (optional)<textarea id="link-note" rows="3"></textarea></label>' +
-        '<label class="link-check"><input id="link-review" type="checkbox"' + (d.wordReview ? ' checked' : '') +
+        '<label class="link-check"><input id="link-review" type="checkbox"' + (d.wordReview !== false ? ' checked' : '') +
         '> Wortbedeutung mit Spaced Repetition üben</label>' + errBox +
         '<div class="actions"><button class="primary">Wort speichern</button>' + methodButton(d) + '</div></form></section>');
     $('#link-note').value = d.linkNote || '';
@@ -537,7 +537,7 @@ function filmPage(f) {
     const link = f.mode === 'link';
     const assembly = link ? linkPieces(f) : '<details class="setting"><summary>Persönliche Besetzung</summary>' + castByScene(f, f.castMap || db.maps) + '</details>';
     const toggle = link ? '<label class="link-check"><input type="checkbox" id="word-review"' + (f.wordReview ? ' checked' : '') + '> Wortbedeutung mit Spaced Repetition üben</label>' : '';
-    write('<a class="back link" href="#archiv">← Zum Archiv</a><section class="widesheet film-sheet">' + title(link ? 'Living Link' : 'Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p>' + listenControl() + '<div class="actions">' + (link && !f.wordReview ? '' : button('quizfilm', 'Jetzt abfragen →', 'primary')) + button('edit', link ? 'Eselsbrücke bearbeiten' : f.script ? 'Text bearbeiten' : 'Drehbuch ergänzen', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div>' + '<details class="setting"><summary>Level und Phase · ' + (f.course?.level ? 'Level ' + f.course.level : 'Level offen') + ' · ' + (f.course?.phase ? 'Phase ' + f.course.phase : 'Phase offen') + '</summary><form id="film-course" class="sheet">' + courseFields(f.course) + '<div><button class="quiet">Zuordnung speichern</button></div></form></details>' + (link ? assembly + toggle : '') + '<div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div>' + (link ? '' : assembly) + '<form id="next-word" class="panel sheet next-word"><label>Nächstes Wort hinzufügen<input id="next-term" required lang="zh" autocomplete="off" placeholder="Zeichen oder Wort"></label><div><button class="primary">Wort starten →</button></div>' + errBox + '</form></section>');
+    write('<a class="back link" href="#archiv">← Zum Archiv</a><section class="widesheet film-sheet">' + title(link ? 'Living Link' : 'Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p>' + listenControl() + '<div class="actions">' + button('quizfilm', link ? 'Wortbedeutung abfragen →' : 'Jetzt abfragen →', 'primary') + button('edit', link ? 'Eselsbrücke bearbeiten' : f.script ? 'Text bearbeiten' : 'Drehbuch ergänzen', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div>' + '<details class="setting"><summary>Level und Phase · ' + (f.course?.level ? 'Level ' + f.course.level : 'Level offen') + ' · ' + (f.course?.phase ? 'Phase ' + f.course.phase : 'Phase offen') + '</summary><form id="film-course" class="sheet">' + courseFields(f.course) + '<div><button class="quiet">Zuordnung speichern</button></div></form></details>' + (link ? assembly + toggle : '') + '<div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div>' + (link ? '' : assembly) + '<form id="next-word" class="panel sheet next-word"><label>Nächstes Wort hinzufügen<input id="next-term" required lang="zh" autocomplete="off" placeholder="Zeichen oder Wort"></label><div><button class="primary">Wort starten →</button></div>' + errBox + '</form></section>');
     bindListen(f);
     on('#film-course', 'submit', e => {
         e.preventDefault();
@@ -556,7 +556,7 @@ function filmPage(f) {
         e.preventDefault();
         startTerm($('#next-term').value);
     });
-    on('#quizfilm', 'click', () => beginQuiz(reviewCards(db, f)));
+    on('#quizfilm', 'click', () => beginQuiz(reviewCards(db, f, true)));
     on('#delete-film', 'click', () => deleteFilm(f));
     on('#edit', 'click', () => {
         $('#story').hidden = true;
@@ -815,7 +815,7 @@ function fundus() {
     });
 }
 const practiceFilter = {level:'all', phase:'all', type:'core'};
-const practiceTypes = {core:'Wörter, Einzelzeichen und Requisiten', word:'Nur Wörter', character:'Nur Einzelzeichen',
+const practiceTypes = {core:'Wörter, Einzelzeichen und Requisiten', word:'Wortbedeutungen (inkl. Living Links)', character:'Nur Einzelzeichen',
     prop:'Requisit → Komponente', forward:'Komponente → Requisit', actor:'Nur Actors', set:'Nur Sets', room:'Nur Ton-Orte', all:'Alle Kartenarten'};
 const gradeNames = {again:'Falsch', hard:'Schwer', good:'Gut', easy:'Leicht'};
 function matchesPractice(card) {
@@ -828,21 +828,26 @@ function matchesPractice(card) {
 }
 function beginQuiz(cards) {
     if (!cards.length) return;
-    const groups = new Map();
+    // In einer gemischten Runde kommt die erste Bedeutungsfrage vor den Funduskarten.
+    const groups = new Map([['word',[]], ['character',[]]]);
     for (const card of cards) {
         if (!groups.has(card.type)) groups.set(card.type, []);
         groups.get(card.type).push(card);
     }
+    // With only one pair available, favour the direction due first on the next visit.
+    const dueAt = card => db.schedule?.[card.key]?.due ?? 0;
+    groups.get('prop')?.sort((a,b) => dueAt(a) - dueAt(b));
     const mixed = [];
     for (let i = 0; mixed.length < cards.length; i++)
         for (const group of groups.values()) if (i < group.length) mixed.push(group[i]);
-    quiz = {cards:mixed, total:mixed.length, correct:0, retries:0, revealed:false, answer:''};
+    const ordered = spacePropCards(mixed);
+    quiz = {cards:ordered, total:ordered.length, deferred:mixed.length - ordered.length, correct:0, retries:0, revealed:false, answer:''};
     go('lernen');
 }
 let practiceTimer;
 function practice() {
     clearTimeout(practiceTimer);
-    const pool = reviewCards(db);
+    const pool = reviewCards(db, null, true);
     function selector(field, label, options) {
         if (!options.some(([k]) => k === practiceFilter[field])) practiceFilter[field] = 'all';
         return '<label>' + label + '<select data-study-filter="' + field + '">' + options.map(([key, text]) =>
@@ -855,21 +860,29 @@ function practice() {
             ...[...values].sort((a,b) => a-b).map(n => [String(n),label + ' ' + n])]);
     }).join('');
     const controls = courseSelects + selector('type','Kartenarten',Object.entries(practiceTypes));
-    const cards = pool.filter(matchesPractice), due = dueCards(db, cards);
-    const msg = cards.length ? due.length + ' von ' + cards.length + ' Karten jetzt fällig' : 'Keine Karten in dieser Auswahl';
+    const selection = pool.filter(matchesPractice);
+    const meanings = selection.filter(c => c.source);
+    const paused = meanings.filter(c => c.source.mode === 'link' && c.source.wordReview === false);
+    const cards = selection.filter(c => !(c.source?.mode === 'link' && c.source.wordReview === false));
+    const due = dueCards(db, cards);
+    const msg = cards.length ? due.length + ' von ' + cards.length + ' Karten jetzt fällig' : paused.length ? 'Keine aktiven Karten in dieser Auswahl' : 'Keine Karten in dieser Auswahl';
     let detail = '';
     if (cards.length && !due.length) {
         const next = Math.min(...cards.map(c => db.schedule[c.key].due));
         detail = '<p>Nächste Wiederholung am ' + new Date(next).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}) + ' Uhr.</p>';
         practiceTimer = setTimeout(() => { if (location.hash === '#abfrage') practice(); }, Math.min(2147483647, Math.max(100, next - Date.now() + 50)));
-    } else if (!cards.length) detail = '<p>Wähle andere Filter oder ergänze Einträge im Archiv und im Fundus.</p>';
-    const singles = cards.filter(c => c.source);
+    } else if (!cards.length && !paused.length) detail = '<p>Wähle andere Filter oder ergänze Einträge im Archiv und im Fundus.</p>';
+    const pausedNote = paused.length ? '<p class="hint">' + paused.length +
+        (paused.length === 1 ? ' Living Link ist' : ' Living Links sind') + ' für die reguläre Wiederholung pausiert.</p>' +
+        button('enable-word-reviews','Für Wiederholungen aktivieren','quiet') : '';
     write(title('Gedächtnistraining','Abfrage') + '<section class="panel widesheet"><div class="study-filters">' + controls +
         '</div><h2 class="study-count">' + msg + '</h2>' + detail + '<div class="actions">' +
         (due.length ? button('due','Fällige Karten üben →','primary') : '') +
-        (cards.length ? button('study-all','Alle ausgewählten Karten üben','quiet') : '') + '</div></section>' +
-        (singles.length ? '<details class="setting widesheet"><summary>Einzelnes Wort oder Zeichen üben</summary><div class="actions">' +
-        singles.map((c,i) => '<button class="quiet" lang="zh" data-practice="' + i + '">' + esc(c.cue) + '</button>').join('') + '</div></details>' : ''));
+        (cards.length ? button('study-all','Alle ausgewählten Karten üben','quiet') : '') + '</div>' +
+        (meanings.length ? '<div class="actions">' + button('study-meanings','Bedeutungen üben (' + meanings.length + ')','quiet') + '</div>' : '') +
+        pausedNote + '</section>' +
+        (meanings.length ? '<details class="setting widesheet"><summary>Einzelnes Wort oder Zeichen üben</summary><div class="actions">' +
+        meanings.map((c,i) => '<button class="quiet" lang="zh" data-practice="' + i + '">' + esc(c.cue) + '</button>').join('') + '</div></details>' : ''));
     all('[data-study-filter]').forEach(select => select.onchange = () => {
         practiceFilter[select.dataset.studyFilter] = select.value;
         practice();
@@ -877,13 +890,23 @@ function practice() {
     });
     on('#due','click',() => beginQuiz(dueCards(db, cards)));
     on('#study-all','click',() => beginQuiz(cards));
-    all('[data-practice]').forEach(b => b.onclick = () => beginQuiz([singles[Number(b.dataset.practice)]]));
+    on('#study-meanings','click',() => beginQuiz(meanings));
+    on('#enable-word-reviews','click',() => {
+        for (const card of paused) card.source.wordReview = true;
+        if (!save()) {
+            for (const card of paused) card.source.wordReview = false;
+            return;
+        }
+        practice();
+        announce('Wortbedeutungen für die Wiederholung aktiviert.');
+    });
+    all('[data-practice]').forEach(b => b.onclick = () => beginQuiz([meanings[Number(b.dataset.practice)]]));
 }
 function quizSolution(card) {
     if (!card.source) return '<small>' + (card.reverse ? 'Komponente' : 'Deine Zuordnung') + '</small><p class="' +
         (card.reverse ? 'solution-glyph' : 'break') + '">' + esc(card.reverse ? card.answers.join(' / ') : card.a) + '</p>';
     const f = card.source;
-    return '<dl class="study-solution"><dt>' + (card.type === 'word' ? 'Wortbedeutung' : 'Schlüsselwort') +
+    return '<dl class="study-solution"><dt>' + (card.type === 'word' ? 'Wortbedeutung' : 'Bedeutung (Schlüsselwort)') +
         '</dt><dd>' + esc(card.a) + '</dd><dt>Pinyin</dt><dd>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) +
         '</dd></dl>' + listenControl() + (card.type === 'character' ? mapGrid(slotList(f.chars[0]),f.castMap || db.maps,f.chars[0].room) : '');
 }
@@ -893,6 +916,8 @@ function quizPage() {
     if (!q) {
         write('<section class="panel qcard">' + title('Abfrage beendet','Runde abgeschlossen.',
             quiz.correct + ' erinnert · ' + quiz.retries + ' zur Wiederholung in fünf Minuten eingeplant.') +
+            (quiz.deferred ? '<p>' + (quiz.deferred === 1 ? 'Eine Gegenkarte folgt' : quiz.deferred + ' Gegenkarten folgen') +
+                ' in einer späteren Runde, damit genug Abstand zwischen beiden Richtungen liegt.</p>' : '') +
             '<div class="actions"><a class="button primary" href="#abfrage">Zur Abfrage</a><a class="button" href="#dashboard">Lernstand ansehen</a></div></section>');
         return;
     }
@@ -904,7 +929,7 @@ function quizPage() {
         return '<button type="button" class="grade" data-grade="' + grade + '"><strong>' + label + '</strong><small>' + interval + '</small></button>';
     }).join('');
     write('<div class="qcard"><a href="#abfrage" class="link back">← Abfrage verlassen</a><section class="panel"><div class="step">' +
-        labels[q.type] + ' · Karte ' + (quiz.total - quiz.cards.length + 1) + ' von ' + quiz.total +
+        (q.source?.mode === 'link' ? 'Living Link' : labels[q.type]) + ' · Karte ' + (quiz.total - quiz.cards.length + 1) + ' von ' + quiz.total +
         '</div><div class="' + (q.reverse ? 'prop-focus' : 'bigfocus') + '"' + (q.source || (q.type === 'prop' && !q.reverse) ? ' lang="zh"' : '') + '>' + esc(q.cue) +
         '</div><h2 class="challenge">' + esc(q.q) + '</h2><form id="recall" class="sheet"><label>Deine Antwort (optional)<textarea id="answer" rows="2"' +
         (quiz.revealed ? ' readonly' : '') + '></textarea></label>' + (quiz.revealed ?
@@ -940,6 +965,8 @@ function upgradeActorKeys(state) {
         state.mappingCourses = state.propCourses;
         delete state.propCourses;
     }
+    for (const film of state.films)
+        if (film?.mode === 'link' && film.wordReview === undefined) film.wordReview = true;
     for (const id of Object.keys(state.mappingCourses || {}))
         if (id.startsWith('room:')) delete state.mappingCourses[id];
     for (const [oldId, newId] of [['actor:y', 'actor:yi'], ['actor:w', 'actor:wu']]) {

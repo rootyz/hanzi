@@ -222,7 +222,7 @@ function reviewCards(state, film, includePaused = false) {
         const type = f.chars.length === 1 ? 'character' : 'word';
         const key = JSON.stringify([type + ':' + f.id, f.meaning]);
         cards.set(key, {key, type, cue:f.term, q:type === 'word' ? 'Was bedeutet dieses Wort?' :
-            'Wie lauten das Schlüsselwort und die Aussprache?', a:f.meaning, source:f, courses:[f.course || {}]});
+            'Was bedeutet dieses Zeichen und wie sprichst du es aus?', a:f.meaning, source:f, courses:[f.course || {}]});
         if (f.mode !== 'link') {
             const castMap = f.castMap || state.maps;
             for (const slot of required(f)) add(slot.id, castMap[slot.id], f);
@@ -233,6 +233,40 @@ function reviewCards(state, film, includePaused = false) {
         if (!cards.has(key)) add(id, answer, null);
     }
     return [...cards.values()];
+}
+// A revealed prop card gives away the answer to its inverse, including aliases
+// when a learner has assigned the same prop to more than one component.
+function spacePropCards(mixed) {
+    const gap = 4;
+    const pending = new Set(mixed);
+    const ordered = [];
+    const propName = card => card.reverse ? card.cue : card.a;
+    function conflicts(a, b) {
+        return a.type === 'prop' && b.type === 'prop' && a.reverse !== b.reverse &&
+            propName(a) === propName(b);
+    }
+    while (pending.size) {
+        const recent = ordered.slice(-gap);
+        let picked;
+        for (const card of pending) {
+            if (!recent.some(other => conflicts(card, other))) { picked = card; break; }
+        }
+        if (!picked) break;
+        ordered.push(picked);
+        pending.delete(picked);
+    }
+    // A pair at the end can still fit earlier in the round. Keep the opening
+    // meaning question in place, and only defer when no safe slot is available.
+    for (const card of pending) {
+        const firstSlot = ordered[0]?.source ? 1 : 0;
+        for (let i = ordered.length - 1; i >= firstSlot; i--) {
+            const neighbours = ordered.slice(Math.max(0,i-gap),i+gap);
+            if (neighbours.some(other => conflicts(card,other))) continue;
+            ordered.splice(i,0,card);
+            break;
+        }
+    }
+    return ordered;
 }
 function dueCards(state, cards, now = Date.now()) {
     const dueTime = c => state.schedule?.[c.key]?.due || 0;

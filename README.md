@@ -29,11 +29,13 @@ Wähle unter **Abfrage** Level, Phase und Kartenarten. Die gemischte Runde fragt
 
 Bewerte neue Karten mit **Falsch** (5 Minuten), **Schwer** (1 Tag), **Gut** (3 Tage) oder **Leicht** (7 Tage). Bei späteren Abfragen richtet sich der angezeigte Abstand nach dem bisherigen Intervall. Jede Bewertung speichert einen Termin ab jetzt, auch beim freiwilligen Vorlernen. Die JSON-Sicherung enthält Lernstand, Level und Phase.
 
+Zwischen den beiden Abfragerichtungen desselben Requisits liegen in einer Runde mindestens vier andere Karten. Ist die Runde dafür zu kurz, bleibt die Gegenkarte für eine spätere Runde verfügbar. Jede Richtung hat ihren eigenen Wiederholungstermin.
+
 ## Mehrere Zeichen als Living Link speichern
 
 Gib **今年** ein. Das Studio öffnet einen Living Link mit **今** und **年** in Wortreihenfolge. Prüfe die Wortbedeutung **dieses Jahr**, die Pinyin-Silben **jīn** und **nián** und deine Schlüsselwörter. Für ein bereits gelerntes Zeichen übernimmt das Studio das Schlüsselwort der passenden Lesart, sonst gegebenenfalls dein Requisit für das ganze Zeichen. Du kannst die Felder anpassen, eine persönliche Eselsbrücke ergänzen und direkt speichern. Im Archiv öffnet ein Klick auf ein Zeichen seine vorhandene Einzelkarte. Die Wortkarte funktioniert auch eigenständig.
 
-Wenn du **Wortbedeutung mit Spaced Repetition üben** aktivierst, wird das ganze Wort abgefragt. Die Eselsbrücke bleibt freiwillig. Über **Als Hanzi-Film mit Besetzung anlegen** kannst du für ein mehrsilbiges Wort weiterhin einzelne Filmszenen erstellen.
+Bei neuen Living Links ist die Wortabfrage aktiviert. Unter **Abfrage → Bedeutungen üben** kannst du die Bedeutung deiner gespeicherten Wörter, Einzelzeichen und Living Links im gewählten Level und in der gewählten Phase üben. Diese gezielte Runde umfasst auch pausierte Wortkarten. Mit **Für Wiederholungen aktivieren** nimmst du pausierte Living Links der Auswahl in die reguläre Abfrage auf. Die Eselsbrücke bleibt freiwillig. Über **Als Hanzi-Film mit Besetzung anlegen** kannst du für ein mehrsilbiges Wort weiterhin einzelne Filmszenen erstellen.
 
 ## Einträge direkt im Fundus anlegen
 
