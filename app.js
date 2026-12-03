@@ -539,6 +539,8 @@ function filmPage(f) {
     const toggle = link ? '<label class="link-check"><input type="checkbox" id="word-review"' + (f.wordReview ? ' checked' : '') + '> Wortbedeutung mit Spaced Repetition üben</label>' : '';
     write('<a class="back link" href="#archiv">← Zum Archiv</a><section class="widesheet film-sheet">' + title(link ? 'Living Link' : 'Dein Drehbuch', esc(f.term), '') + '<p>' + esc(f.chars.map(c => pinyinLabel(c.py)).join(' ')) + ' · ' + esc(f.meaning) + '</p>' + listenControl() + '<div class="actions">' + button('quizfilm', link ? 'Wortbedeutung abfragen →' : 'Jetzt abfragen →', 'primary') + button('edit', link ? 'Eselsbrücke bearbeiten' : f.script ? 'Text bearbeiten' : 'Drehbuch ergänzen', 'quiet') + button('delete-film', 'Wort löschen', 'quiet danger') + '</div>' + '<details class="setting"><summary>Level und Phase · ' + (f.course?.level ? 'Level ' + f.course.level : 'Level offen') + ' · ' + (f.course?.phase ? 'Phase ' + f.course.phase : 'Phase offen') + '</summary><form id="film-course" class="sheet">' + courseFields(f.course) + '<div><button class="quiet">Zuordnung speichern</button></div></form></details>' + (link ? assembly + toggle : '') + '<div class="shelf"><p class="filmtext" id="story">' + esc(f.script) + '</p><div id="editarea"></div></div>' + (link ? '' : assembly) + '<form id="next-word" class="panel sheet next-word"><label>Nächstes Wort hinzufügen<input id="next-term" required lang="zh" autocomplete="off" placeholder="Zeichen oder Wort"></label><div><button class="primary">Wort starten →</button></div>' + errBox + '</form></section>');
     bindListen(f);
+    $('#next-word').insertAdjacentHTML('beforebegin',lab.sceneEditor(f));
+    lab.bindEditor(f);
     on('#film-course', 'submit', e => {
         e.preventDefault();
         const previous = f.course;
@@ -994,7 +996,7 @@ function validBackup(v) {
     if (!obj(v) || v.version !== 1 || !obj(v.maps) || !Array.isArray(v.films))
         return false;
     const mapsOk = m => obj(m) && Object.entries(m).every(([k, z]) => /^(actor|set|room|prop):.+$/u.test(k) && str(z) && z.trim());
-    if (!mapsOk(v.maps))
+    if (!mapsOk(v.maps) || !lab.valid(v.lab))
         return false;
     const count = n => Number.isSafeInteger(n) && n >= 0;
     if (v.activity !== undefined && (!obj(v.activity) || !Object.entries(v.activity).every(([day, a]) =>
@@ -1013,6 +1015,7 @@ function validBackup(v) {
     const filled = d => d.meaning.trim() && d.chars.every(c => sound(c.py) && partsOf(c.parts).length && c.gloss.trim());
     const ids = new Set();
     for (const f of v.films) {
+        if (f?.situations !== undefined && !lab.scenesOK(f.situations)) return false;
         if (f?.removedPropCards !== undefined && (!Array.isArray(f.removedPropCards) ||
             !f.removedPropCards.every(id => str(id) && id.startsWith('prop:')))) return false;
         if (!shape(f) || !str(f.id) || !/^[\w-]+$/.test(f.id) || ids.has(f.id) || !str(f.script))
@@ -1145,6 +1148,7 @@ function settings() {
     });
 }
 function render() {
+    lab.leave();
     const path = location.hash.slice(1) || 'studio';
     const [route, id] = path.split('/');
     document.querySelectorAll('nav a').forEach(a => {
@@ -1165,6 +1169,8 @@ function render() {
         else
             scriptEditor(d);
     }
+    else if (route === 'labor')
+        lab.render(id);
     else if (route === 'dashboard')
         dashboard();
     else if (route === 'archiv')

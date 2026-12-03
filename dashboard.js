@@ -167,7 +167,7 @@ function dashboard() {
         '<div class="dash-metrics">' + dashMetric('Bewertungen',d.totals.ratings,'inklusive Wiederholungen') +
         dashMetric('Erinnerungsquote',rate(d.totals.hits,d.totals.first),d.trend || 'erster Versuch je Runde') +
         dashMetric('Aktive Lerntage',d.totals.active,'mit mindestens einer Bewertung') + dashMetric('Neue Einträge',d.newEntries,'im aktuellen Archiv') + '</div>' +
-        '<div class="dash-grid">' + coursePanel + activityPanel(d) + '<section class="panel"><h2>Gezielt wiederholen</h2>' +
+        '<div class="dash-grid">' + lab.summary() + coursePanel + activityPanel(d) + '<section class="panel"><h2>Gezielt wiederholen</h2>' +
         (focus.length ? '<p class="hint">Erstversuche pro Karte, jeweils die letzten acht oder weniger.</p><ul class="dash-focus">' + weakList + '</ul>' +
         button('dash-focus',focus.length === 1 ? 'Diese Karte üben' : 'Diese ' + focus.length + ' Karten üben','quiet') :
         '<p class="hint">Sobald du eine Karte beim ersten Versuch mit „Falsch“ bewertest, erscheint sie hier.</p>') + '</section>' +

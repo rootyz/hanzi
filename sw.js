@@ -1,7 +1,19 @@
 const scopeURL = new URL(self.registration.scope);
 const prefix = 'hanzi-studio:' + scopeURL.pathname + ':';
-const cacheName = prefix + '2.1.3';
-const assets = ['./index.html', './app.js','./appearance.js','./brush.png','./brush-active.png', './dashboard.js', './photos.js', './basis.js', './film.js', './data/characters.js', './data/words.js', './studio.css', './poster.jpg', './icon-192.png', './icon-512.png', './app.webmanifest', './QUELLEN.txt',
+const cacheName = prefix + '2.2.0';
+const assets = ['./index.html', './app.js','./lab.js','./lab-data.js','./appearance.js','./brush.png','./brush-active.png', './dashboard.js', './photos.js', './basis.js', './film.js', './data/characters.js', './data/words.js', './studio.css', './poster.jpg', './icon-192.png', './icon-512.png', './app.webmanifest', './QUELLEN.txt',
+    "./audio/cmn-ma3.mp3",
+    "./audio/cmn-mai3.mp3",
+    "./audio/cmn-mai4.mp3",
+    "./audio/cmn-shu1.mp3",
+    "./audio/cmn-shu4.mp3",
+    "./audio/cmn-tang1.mp3",
+    "./audio/cmn-tang2.mp3",
+    "./audio/cmn-书包.mp3",
+    "./audio/cmn-出卖.mp3",
+    "./audio/cmn-树木.mp3",
+    "./audio/cmn-购买.mp3",
+    "./audio/cmn-马车.mp3",
     "./data/audio-index.js",
     "./pronunciation.js",
     "./audio/cmn-hang2.mp3",
