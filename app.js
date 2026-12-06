@@ -28,6 +28,7 @@ function announce(msg) {
 function save() {
     try {
         localStorage.setItem(storeKey, JSON.stringify(db));
+        deviceSync.schedule();
     }
     catch {
         announce('Lokales Speichern fehlgeschlagen. Bitte sichere deinen Stand über den Export.');
@@ -521,6 +522,7 @@ function deleteFilm(film) {
         pruneReviewState(current);
         localStorage.setItem(storeKey, JSON.stringify(current));
         db = current;
+        deviceSync.schedule();
     } catch {
         announce('Das Wort konnte nicht aus dem Browserspeicher gelöscht werden.');
         return;
@@ -689,6 +691,7 @@ function deleteProp(id) {
         pruneReviewState(state);
         localStorage.setItem(storeKey, JSON.stringify(state));
         db = state;
+        deviceSync.schedule();
     } catch {
         announce('Das Requisit konnte nicht gelöscht werden. Öffne den Fundus erneut.');
         return;
@@ -948,7 +951,7 @@ function quizPage() {
         const schedule = db.schedule ||= {}, previous = schedule[q.key];
         const activity = db.activity ||= {}, before = activity[day] || {ratings:0,first:0,hits:0};
         activity[day] = {ratings:before.ratings + 1, first:before.first + 1, hits:before.hits + Number(hit)};
-        schedule[q.key] = {...reviewResult(previous,grade,now), recent:((previous?.recent || '') + Number(hit)).slice(-8)};
+        schedule[q.key] = {...reviewResult(previous,grade,now), reviewedAt:now, recent:((previous?.recent || '') + Number(hit)).slice(-8)};
         if (!save()) {
             if (before.ratings) activity[day] = before; else delete activity[day];
             if (previous) schedule[q.key] = previous; else delete schedule[q.key];
@@ -1046,6 +1049,7 @@ async function resetStudio() {
     try {
         sessionStorage.removeItem(storeKey + ':pass');
         localStorage.removeItem(storeKey + ':endpoint');
+        deviceSync.disconnect();
         appearance.reset();
         localStorage.removeItem(storeKey);
     } catch {
@@ -1064,7 +1068,8 @@ async function resetStudio() {
     announce('Alle persönlichen Studio-Daten gelöscht.');
 }
 function settings() {
-    write('<section class="widesheet">' + title('Studio', 'Einstellungen &amp; Sicherung') + (db.draft ? '<a href="#entwurf" class="button quiet">← Zurück zum Entwurf für ' + esc(db.draft.term) + '</a>' : '') + '<div class="actions">' + button('appearance-settings','Darstellung anpassen','quiet') + '</div><details class="setting" open><summary>Meine Filme sichern</summary><p class="hint">Filme, Entwurf, Zuordnungen und Fotos liegen in diesem Browser. Eine JSON-Sicherung kannst du auch auf einem anderen Gerät einlesen.</p><div class="actions">' + button('export', 'Sicherung exportieren', 'quiet') + '<label class="button quiet">Sicherung einlesen<input id="import" type="file" hidden accept=".json,application/json"></label></div></details><details class="setting" ><summary>Live-Astra verbinden (optional)</summary><p class="hint">Komponentenvorschläge und eigene Drehbücher funktionieren offline. Hier kannst du zusätzlich einen eigenen Dienst anschließen, der die OpenAI-API für neue KI-Vorschläge aufruft. Die App sendet die aktuellen Filmdaten erst beim Klick auf die jeweilige KI-Funktion. Den Dienst und die Anleitung findest du im Download unter „astra-dienst“.</p><form class="sheet" id="connect">' + textInput('HTTPS-Adresse deines eingerichteten Workers', 'id="endpoint"', connectedURL, 'type="url" placeholder="https://dein-dienst.workers.dev" required') + textInput('Persönlicher Dienst-Zugangscode', 'id="token"', pass, 'type="password" required autocomplete="off"') + '<div class="actions"><button class="primary">Verbindung speichern</button>' + button('unlink', 'Verbindung entfernen', 'quiet') + '</div></form></details><details class="setting" id="offline-section" open><summary>Offline lernen</summary><p id="offline-message" role="status">' + esc(offlineMessages[offlineStatus]) + '</p>' + button('offline-prepare','Offline-Paket prüfen und laden','quiet') + '<p class="hint">Öffne die App einmal online, bis „Offline bereit“ erscheint. Karten, Fotos und Wiederholungen werden auf diesem Gerät gespeichert.</p><p class="hint">Auf dem iPhone in Safari „Teilen → Zum Home-Bildschirm“ wählen. In Chrome oder Edge die Installationsfunktion im Browsermenü verwenden.</p></details><details class="setting refs"><summary>Methode und Wörterbücher</summary><p>Die Hanzi Movie Method stammt von Mandarin Blueprint. Hanzi Studio ist ein eigenständiges Lernwerkzeug. Zeichenzerlegungen sind editierbare Vorschläge. Quellen: <a href="https://www.mandarinblueprint.com/blog/new-pinyin-chart/">Pinyin-Tabelle</a>, <a href="https://github.com/skishore/makemeahanzi">Make Me a Hanzi</a>, <a href="https://github.com/drkameleon/complete-hsk-vocabulary">Complete HSK Vocabulary</a>, <a href="https://github.com/hugolpz/audio-cmn">Mandarin-Aufnahmen von Yue Tan und Chen Wang (CC BY-SA)</a> und <a href="./QUELLEN.txt">Datenlizenzen</a>.</p></details>' + '<details class="setting"><summary>Alle Daten löschen</summary><p class="hint">Entfernt Wörter, Drehbücher, Lernfortschritt, Entwurf, Fundus einschließlich Fotos und Verbindungsdaten aus diesem Browser.</p><div class="actions">' + button('reset-studio', 'Alle Daten löschen', 'danger') + '</div></details>' + errBox + '</section>');
+    write('<section class="widesheet">' + title('Studio', 'Einstellungen &amp; Sicherung') + (db.draft ? '<a href="#entwurf" class="button quiet">← Zurück zum Entwurf für ' + esc(db.draft.term) + '</a>' : '') + '<div class="actions">' + button('appearance-settings','Darstellung anpassen','quiet') + '</div>'+deviceSync.panel()+'<details class="setting" open><summary>Meine Filme sichern</summary><p class="hint">Filme, Entwurf, Zuordnungen und Fotos liegen in diesem Browser. Eine JSON-Sicherung kannst du auch auf einem anderen Gerät einlesen.</p><div class="actions">' + button('export', 'Sicherung exportieren', 'quiet') + '<label class="button quiet">Sicherung einlesen<input id="import" type="file" hidden accept=".json,application/json"></label></div></details><details class="setting" ><summary>Live-Astra verbinden (optional)</summary><p class="hint">Komponentenvorschläge und eigene Drehbücher funktionieren offline. Hier kannst du zusätzlich einen eigenen Dienst anschließen, der die OpenAI-API für neue KI-Vorschläge aufruft. Die App sendet die aktuellen Filmdaten erst beim Klick auf die jeweilige KI-Funktion. Den Dienst und die Anleitung findest du im Download unter „astra-dienst“.</p><form class="sheet" id="connect">' + textInput('HTTPS-Adresse deines eingerichteten Workers', 'id="endpoint"', connectedURL, 'type="url" placeholder="https://dein-dienst.workers.dev" required') + textInput('Persönlicher Dienst-Zugangscode', 'id="token"', pass, 'type="password" required autocomplete="off"') + '<div class="actions"><button class="primary">Verbindung speichern</button>' + button('unlink', 'Verbindung entfernen', 'quiet') + '</div></form></details><details class="setting" id="offline-section" open><summary>Offline lernen</summary><p id="offline-message" role="status">' + esc(offlineMessages[offlineStatus]) + '</p>' + button('offline-prepare','Offline-Paket prüfen und laden','quiet') + '<p class="hint">Öffne die App einmal online, bis „Offline bereit“ erscheint. Karten, Fotos und Wiederholungen werden auf diesem Gerät gespeichert.</p><p class="hint">Auf dem iPhone in Safari „Teilen → Zum Home-Bildschirm“ wählen. In Chrome oder Edge die Installationsfunktion im Browsermenü verwenden.</p></details><details class="setting refs"><summary>Methode und Wörterbücher</summary><p>Die Hanzi Movie Method stammt von Mandarin Blueprint. Hanzi Studio ist ein eigenständiges Lernwerkzeug. Zeichenzerlegungen sind editierbare Vorschläge. Quellen: <a href="https://www.mandarinblueprint.com/blog/new-pinyin-chart/">Pinyin-Tabelle</a>, <a href="https://github.com/skishore/makemeahanzi">Make Me a Hanzi</a>, <a href="https://github.com/drkameleon/complete-hsk-vocabulary">Complete HSK Vocabulary</a>, <a href="https://github.com/hugolpz/audio-cmn">Mandarin-Aufnahmen von Yue Tan und Chen Wang (CC BY-SA)</a> und <a href="./QUELLEN.txt">Datenlizenzen</a>.</p></details>' + '<details class="setting"><summary>Alle Daten löschen</summary><p class="hint">Entfernt Wörter, Drehbücher, Lernfortschritt, Entwurf, Fundus einschließlich Fotos und Verbindungsdaten aus diesem Browser.</p><div class="actions">' + button('reset-studio', 'Alle Daten löschen', 'danger') + '</div></details>' + errBox + '</section>');
+    deviceSync.bind();
     showOffline(offlineStatus);
     on('#offline-prepare','click',prepareOffline);
     on('#appearance-settings', 'click', () => appearance.open());
@@ -1211,6 +1216,10 @@ window.addEventListener('storage', e => {
     try {
         const next = upgradeActorKeys(JSON.parse(e.newValue));
         if (validBackup(next)) {
+            if (progressMerge.same(next.draft,db.draft) && progressMerge.same(progressMerge.snapshot(next),progressMerge.snapshot(db))) {
+                db.syncCursor=next.syncCursor;
+                return;
+            }
             db = next;
             quiz = null;
             render();
@@ -1266,6 +1275,7 @@ if ('serviceWorker' in navigator)
 window.addEventListener('online',prepareOffline);
 window.addEventListener('offline',() => showOffline(offlineStatus));
 prepareOffline();
+deviceSync.start();
 render();
 if (loadIssue)
     announce(loadIssue);

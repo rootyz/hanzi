@@ -19,7 +19,7 @@ const lab = (() => {
         return false;
     }
     function record(kind,key,result,extra={}) {
-        return commit(s => s.events.push({kind,key,result,day:today(),...extra}));
+        return commit(s => s.events.push({id:newPhotoKey(),at:Date.now(),kind,key,result,day:today(),...extra}));
     }
     function shuffled(items) {
         const a = [...items];
@@ -261,7 +261,7 @@ const lab = (() => {
             on('#lab-begin','click',()=>expCard(active));
             on('#exp-stop','click',()=>{
                 if(confirm('Dieses laufende Experiment mit seinen Teilergebnissen entfernen und die Wörter wieder fürs Gespräch freigeben?') &&
-                    commit(s=>{s.experiments=s.experiments.filter(e=>e.stage===5);}))expHome();
+                    commit(s=>{s.experiments=s.experiments.filter(e=>progressMerge.expKey(e)!==progressMerge.expKey(active));}))expHome();
             });
             return;
         }
@@ -279,7 +279,7 @@ const lab = (() => {
                 const pair=shuffled(words.slice(i,i+2));
                 pair.forEach((w,j)=>items.push({term:w.term,py:w.py,meaning:w.meaning,scenes:w.scenes,group:j?'B':'A',scores:[]}));
             }
-            const exp={start:today(),name:poolChoices().find(([k])=>k===selectedPool)[1],stage:0,finished:[],items:shuffled(items)};
+            const exp={id:newPhotoKey(),start:today(),name:poolChoices().find(([k])=>k===selectedPool)[1],stage:0,finished:[],items:shuffled(items)};
             if(commit(s=>s.experiments.push(exp)))expHome();
         });
     }
@@ -304,7 +304,7 @@ const lab = (() => {
                 }
             }))return;
             completed=true;
-            const current=state().experiments.at(-1);
+            const current=state().experiments.find(e=>progressMerge.expKey(e)===progressMerge.expKey(exp));
             if(stage===0){
                 leave();
                 $('#exp-clock').textContent='Übungszeit abgeschlossen.';
@@ -370,7 +370,7 @@ const lab = (() => {
             e.kind==='speak' && Object.hasOwn(speakGrades,e.result) ||
             e.kind==='write' && ['hit','missed'].includes(e.result) && str(e.other) ||
             e.kind==='tone' && ['single','word','sentence'].includes(e.mode) && ['hit','missed'].includes(e.result))) &&
-            Array.isArray(data.experiments) && data.experiments.filter(e=>e?.stage<5).length<=1 && data.experiments.every(e=>e && str(e.name)&&date(e.start)&&Number.isInteger(e.stage)&&e.stage>=0&&e.stage<=5&&Array.isArray(e.finished)&&e.finished.length===e.stage&&e.finished.every(date)&&
+            Array.isArray(data.experiments) && data.experiments.every(e=>e && str(e.name)&&date(e.start)&&Number.isInteger(e.stage)&&e.stage>=0&&e.stage<=5&&Array.isArray(e.finished)&&e.finished.length===e.stage&&e.finished.every(date)&&
             Array.isArray(e.items)&&e.items.length>=4&&e.items.length<=24&&e.items.length%2===0&&new Set(e.items.map(w=>w?.term)).size===e.items.length&&e.items.every(w=>w&&str(w.term)&&str(w.py)&&str(w.meaning)&&['A','B'].includes(w.group)&&scenesOK(w.scenes)&&w.scenes.length===4&&
                 Array.isArray(w.scores)&&w.scores.length>=e.stage&&w.scores.length<=Math.min(5,e.stage+1)&&w.scores.every(n=>n===0||n===1))&&
             (e.stage===5||e.items.some(w=>w.scores.length===e.stage)));

@@ -135,6 +135,7 @@ function commitMapping(form, id, mutate, done) {
 }
 async function backupWithPhotos() {
     const snapshot=structuredClone(db);
+    delete snapshot.syncCursor;
     const keys=[...new Set(Object.values(snapshot.photoRefs || {}))];
     if (keys.length) {
         snapshot.photoData={};
@@ -163,6 +164,8 @@ async function restoreWithPhotos(snapshot, stillCurrent) {
         if (!stillCurrent()) throw Error('Ansicht gewechselt');
         delete snapshot.photoData;
         if (entries.length) snapshot.photoRefs=nextRefs;
+        delete snapshot.syncCursor;
+        if (old.syncCursor) snapshot.syncCursor=old.syncCursor;
         db=snapshot;
         if (!save()) { db=old; throw Error('Speicher voll'); }
     } catch(err) { await dropPhotos(records.map(([key])=>key)); throw err; }
